@@ -2,7 +2,7 @@
 
 A Lean 4 formalization of *Typed Knowledge over Constructive Institutions*, Volume I (Theory) of
 the Eigenius series, by Hans-Martin Will
-([doi:10.5281/zenodo.23884680](https://doi.org/10.5281/zenodo.23884680)).
+([doi:10.5281/zenodo.23964990](https://doi.org/10.5281/zenodo.23964990)).
 
 The book presents the theory of Eigenius, a store of typed knowledge over constructive
 institutions. Its kernel is a dependent type theory with a cumulative universe hierarchy, an
