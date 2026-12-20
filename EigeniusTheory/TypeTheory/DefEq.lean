@@ -92,6 +92,27 @@ theorem of_append_singleton {l : List α} {a : α} {m : List α} (h : Pointwise 
     · have := h l.length (by simp)
       simpa [hlen'] using this
 
+theorem cons_iff {a b : α} {as bs : List α} :
+    Pointwise R (a :: as) (b :: bs) ↔ R a b ∧ Pointwise R as bs := by
+  constructor
+  · rintro ⟨hlen, h⟩
+    exact ⟨h 0 (Nat.zero_lt_succ _), Nat.succ.inj hlen,
+      fun i hi ↦ h (i + 1) (Nat.succ_lt_succ hi)⟩
+  · rintro ⟨hab, hlen, has⟩
+    refine ⟨congrArg Nat.succ hlen, fun i hi ↦ ?_⟩
+    cases i with
+    | zero => exact hab
+    | succ i => exact has i (Nat.lt_of_succ_lt_succ hi)
+
+/-- Pointwise lifting of a decidable relation on lists is decidable. -/
+instance decidable [∀ a b, Decidable (R a b)] : DecidableRel (Pointwise R)
+  | [], [] => isTrue nil
+  | [], _ :: _ => isFalse fun h ↦ Nat.noConfusion h.1
+  | _ :: _, [] => isFalse fun h ↦ Nat.noConfusion h.1
+  | a :: as, b :: bs =>
+    letI := decidable as bs
+    decidable_of_iff (R a b ∧ Pointwise R as bs) cons_iff.symm
+
 end Pointwise
 
 namespace Term
@@ -289,6 +310,89 @@ theorem mkApp_const_inv {c : Name} {ls : List Level} : ∀ {as : List Term} {t' 
       exact ⟨ls', as' ++ [_], (mkApp_concat ..).symm, hls, has.append_singleton ha⟩
 
 end LEquiv
+
+/-- Boolean decision procedure for raw-term level equivalence (`prop:mltt-levels`). -/
+def lequivBool : Term → Term → Bool
+  | .bvar i, .bvar j => decide (i = j)
+  | .sort ℓ, .sort ℓ' => decide (ℓ ≈ ℓ')
+  | .const c ls, .const c' ls' =>
+    decide (c = c') && decide (Pointwise (· ≈ · : Level → Level → Prop) ls ls')
+  | .pi A B, .pi A' B' => lequivBool A A' && lequivBool B B'
+  | .lam A b, .lam A' b' => lequivBool A A' && lequivBool b b'
+  | .app f a, .app f' a' => lequivBool f f' && lequivBool a a'
+  | .sigma A B, .sigma A' B' => lequivBool A A' && lequivBool B B'
+  | .pair a b, .pair a' b' => lequivBool a a' && lequivBool b b'
+  | .fst p, .fst p' => lequivBool p p'
+  | .snd p, .snd p' => lequivBool p p'
+  | .ident A a b, .ident A' a' b' => lequivBool A A' && lequivBool a a' && lequivBool b b'
+  | .refl a, .refl a' => lequivBool a a'
+  | .jelim a C d b p, .jelim a' C' d' b' p' =>
+    lequivBool a a' && lequivBool C C' && lequivBool d d' && lequivBool b b' && lequivBool p p'
+  | .ann a A, .ann a' A' => lequivBool a a' && lequivBool A A'
+  | _, _ => false
+
+theorem lequiv_of_lequivBool {t t' : Term} (h : lequivBool t t' = true) : LEquiv t t' := by
+  induction t generalizing t' with
+  | bvar i =>
+    cases t' <;> simp only [lequivBool, decide_eq_true_eq, Bool.false_eq_true] at h
+    exact h ▸ .bvar i
+  | sort ℓ =>
+    cases t' <;> simp only [lequivBool, decide_eq_true_eq, Bool.false_eq_true] at h
+    exact .sort h
+  | const c ls =>
+    cases t' <;> simp only [lequivBool, Bool.and_eq_true, decide_eq_true_eq,
+      Bool.false_eq_true] at h
+    exact h.1 ▸ .const c h.2
+  | pi A B ihA ihB =>
+    cases t' <;> simp only [lequivBool, Bool.and_eq_true, Bool.false_eq_true] at h
+    exact .pi (ihA h.1) (ihB h.2)
+  | lam A b ihA ihb =>
+    cases t' <;> simp only [lequivBool, Bool.and_eq_true, Bool.false_eq_true] at h
+    exact .lam (ihA h.1) (ihb h.2)
+  | app f a ihf iha =>
+    cases t' <;> simp only [lequivBool, Bool.and_eq_true, Bool.false_eq_true] at h
+    exact .app (ihf h.1) (iha h.2)
+  | sigma A B ihA ihB =>
+    cases t' <;> simp only [lequivBool, Bool.and_eq_true, Bool.false_eq_true] at h
+    exact .sigma (ihA h.1) (ihB h.2)
+  | pair a b iha ihb =>
+    cases t' <;> simp only [lequivBool, Bool.and_eq_true, Bool.false_eq_true] at h
+    exact .pair (iha h.1) (ihb h.2)
+  | fst p ihp =>
+    cases t' <;> simp only [lequivBool, Bool.false_eq_true] at h
+    exact .fst (ihp h)
+  | snd p ihp =>
+    cases t' <;> simp only [lequivBool, Bool.false_eq_true] at h
+    exact .snd (ihp h)
+  | ident A a b ihA iha ihb =>
+    cases t' <;> simp only [lequivBool, Bool.and_eq_true, Bool.false_eq_true] at h
+    exact .ident (ihA h.1.1) (iha h.1.2) (ihb h.2)
+  | refl a iha =>
+    cases t' <;> simp only [lequivBool, Bool.false_eq_true] at h
+    exact .reflC (iha h)
+  | jelim a C d b p iha ihC ihd ihb ihp =>
+    cases t' <;> simp only [lequivBool, Bool.and_eq_true, Bool.false_eq_true] at h
+    exact .jelim (iha h.1.1.1.1) (ihC h.1.1.1.2) (ihd h.1.1.2) (ihb h.1.2) (ihp h.2)
+  | ann a A iha ihA =>
+    cases t' <;> simp only [lequivBool, Bool.and_eq_true, Bool.false_eq_true] at h
+    exact .ann (iha h.1) (ihA h.2)
+
+theorem lequivBool_of_lequiv {t t' : Term} (h : LEquiv t t') : lequivBool t t' = true := by
+  induction h with
+  | bvar i => exact decide_eq_true rfl
+  | sort h => exact decide_eq_true h
+  | const c h =>
+    unfold lequivBool
+    rw [decide_eq_true rfl, Bool.true_and]
+    exact decide_eq_true h
+  | _ => simp only [lequivBool, Bool.and_eq_true, true_and, *]
+
+theorem lequivBool_eq_true {t t' : Term} : lequivBool t t' = true ↔ LEquiv t t' :=
+  ⟨lequiv_of_lequivBool, lequivBool_of_lequiv⟩
+
+/-- Raw-term level equivalence is decidable (`prop:mltt-levels`). -/
+instance LEquiv.decidable : DecidableRel LEquiv :=
+  fun t t' ↦ decidable_of_iff (lequivBool t t' = true) lequivBool_eq_true
 
 /-! ### Head formers -/
 

@@ -27,7 +27,8 @@ both, compares their outermost forms and their atoms, and runs on the pairs of c
 that answers `true` relates definitionally equal terms and a run that answers `false`
 definitionally distinct ones (`ConvRun.correct`, `thm:checking-conv` (1) and (2)), and on two
 strongly normalizing terms a run exists (`ConvRun.total`, (3)). Levels are compared as
-propositions; their decidability is `prop:mltt-levels`.
+propositions in `ConvRun`; `AtomEq` is constructively decidable via `prop:mltt-levels`
+(`Term.decidableAtomEq`), which `ConvRun.total` uses.
 -/
 
 @[expose] public section
@@ -92,6 +93,24 @@ def AtomEq : Term → Term → Prop
   | sort ℓ, sort ℓ' => ℓ ≈ ℓ'
   | const c ls, const c' ls' => c = c' ∧ Pointwise (· ≈ ·) ls ls'
   | _, _ => True
+
+/-- Atom comparison up to level equivalence is decidable (`prop:mltt-levels`). -/
+instance decidableAtomEq (t u : Term) : Decidable (AtomEq t u) := by
+  cases t with
+  | bvar i =>
+    cases u with
+    | bvar j => exact inferInstanceAs (Decidable (i = j))
+    | _ => exact isTrue trivial
+  | sort ℓ =>
+    cases u with
+    | sort ℓ' => exact inferInstanceAs (Decidable (ℓ ≈ ℓ'))
+    | _ => exact isTrue trivial
+  | const c ls =>
+    cases u with
+    | const c' ls' =>
+      exact inferInstanceAs (Decidable (c = c' ∧ Pointwise (· ≈ · : Level → Level → Prop) ls ls'))
+    | _ => exact isTrue trivial
+  | _ => exact isTrue (by cases u <;> trivial)
 
 /-- An immediate subterm is smaller. -/
 theorem sizeOf_lt_of_mem_comps {s t : Term} (h : s ∈ t.comps) : sizeOf s < sizeOf t := by
@@ -419,14 +438,16 @@ theorem ConvRun.total {a b : Term} (ha : S.SN a) (hb : S.SN b) : ∃ r, ConvRun 
   | intro a _ ih =>
     obtain ⟨w₁, h₁⟩ := W.total ha
     obtain ⟨w₂, h₂⟩ := W.total hb
-    by_cases hf : w₁.formIdx = w₂.formIdx
-    · by_cases hat : AtomEq w₁ w₂
-      · obtain ⟨r, hr⟩ := ConvRuns.total (W := W) (length_comps_of_formIdx hf)
+    if hf : w₁.formIdx = w₂.formIdx then
+      if hat : AtomEq w₁ w₂ then
+        obtain ⟨r, hr⟩ := ConvRuns.total (W := W) (length_comps_of_formIdx hf)
           fun x hx y hy ↦ ih x (transGen_desc (W.red h₁) hx)
             ((ha.redStar (W.red h₁)).of_mem_comps hx) ((hb.redStar (W.red h₂)).of_mem_comps hy)
         exact ⟨r, .comps h₁ h₂ hf hat hr⟩
-      · exact ⟨false, .atom h₁ h₂ hf hat⟩
-    · exact ⟨false, .form h₁ h₂ hf⟩
+      else
+        exact ⟨false, .atom h₁ h₂ hf hat⟩
+    else
+      exact ⟨false, .form h₁ h₂ hf⟩
 
 end RuleSet
 

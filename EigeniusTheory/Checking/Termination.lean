@@ -88,11 +88,22 @@ theorem Exec.convThen_total {a b : Term} {c : Bool} {k : Prog} (h : RuleSet.Conv
   | true => obtain ⟨r, hr⟩ := hk rfl; exact ⟨r, .conv h hr⟩
   | false => exact ⟨_, .conv h .ret⟩
 
+/-- A run of `Prog.testThen` for an arbitrary proposition decided classically (used for the
+class-system side conditions of Chapter 5). -/
 theorem Exec.testThen_total {p : Prop} {k : Prog} (hk : p → ∃ r, Exec W P k r) :
     ∃ r, Exec W P (.testThen p k) r := by
   by_cases hp : p
   · obtain ⟨r, hr⟩ := hk hp; exact ⟨r, .testT hp hr⟩
   · exact ⟨_, .testF hp .ret⟩
+
+/-- A run of `Prog.testThen` for a decidable side condition (used for the level checks of
+`A-Sort`, `A-Const`, and `A-Sub-Cum` via `prop:mltt-levels`). -/
+theorem Exec.testThen_decidable {p : Prop} [Decidable p] {k : Prog}
+    (hk : p → ∃ r, Exec W P k r) : ∃ r, Exec W P (.testThen p k) r :=
+  if hp : p then
+    let ⟨r, hr⟩ := hk hp
+    ⟨r, .testT hp hr⟩
+  else ⟨_, .testF hp .ret⟩
 
 theorem Exec.whnf_total {t w : Term} {k : Term → Prog} (h : W.nf t w)
     (hk : ∃ r, Exec W P (k w) r) : ∃ r, Exec W P (.whnf t k) r := by
@@ -251,7 +262,7 @@ theorem Run.terminates_sub {Δ₁ Δ₂ : Ctx} (hΔ₁ : KWfCtx E' E'.rules U k1
         refine (Exec.orElse_total ?_ ?_).imp fun r hr ↦ .conv hc (.whnf hw₁ (.whnf hw₂ hr))
         · unfold subStructProg
           split
-          · exact Exec.testThen_total fun _ ↦ ⟨_, .ret⟩
+          · exact Exec.testThen_decidable fun _ ↦ ⟨_, .ret⟩
           · rename_i A₁ B₁ A₂ B₂
             obtain ⟨X', hX'e, hX', -, hna₁⟩ := nfT hΔ₁ hX hw₁
             obtain ⟨Y', hY'e, hY', -, hna₂⟩ := nfT hΔ₂ hY hw₂
@@ -460,14 +471,14 @@ theorem Run.terminates_inf_chk (hWh : ∀ {t w : Term}, W.nf t w → E.rules.Whn
   | sort ℓ =>
     intro Γ hΓ
     have hinf : ∃ r, Run W E' U k1 (.inf (Γ.map erase) (sort ℓ)) r :=
-      Exec.testThen_total fun _ ↦ ⟨_, .ret⟩
+      Exec.testThen_decidable fun _ ↦ ⟨_, .ret⟩
     exact ⟨hinf, chkOf hΓ hinf fun _ _ ↦ ⟨_, .ret⟩⟩
   | const c ls =>
     intro Γ hΓ
     have hinf : ∃ r, Run W E' U k1 (.inf (Γ.map erase) (const c ls)) r := by
       simp only [Run, checker]
       split
-      · exact Exec.testThen_total fun _ ↦ ⟨_, .ret⟩
+      · exact Exec.testThen_decidable fun _ ↦ ⟨_, .ret⟩
       · exact ⟨_, .ret⟩
     exact ⟨hinf, chkOf hΓ hinf fun _ _ ↦ ⟨_, .ret⟩⟩
   | pi A B ihA ihB =>
