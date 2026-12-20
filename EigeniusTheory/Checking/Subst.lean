@@ -23,33 +23,6 @@ namespace Eigenius
 
 namespace Term
 
-/-- A renaming pushed under a binder. -/
-def upR (ξ : Nat → Nat) : Nat → Nat
-  | 0 => 0
-  | i + 1 => ξ i + 1
-
-/-- The renaming of the free variables of a term. -/
-def rename (ξ : Nat → Nat) : Term → Term
-  | bvar i => bvar (ξ i)
-  | sort ℓ => sort ℓ
-  | const c ls => const c ls
-  | pi A B => pi (A.rename ξ) (B.rename (upR ξ))
-  | lam A b => lam (A.rename ξ) (b.rename (upR ξ))
-  | app f a => app (f.rename ξ) (a.rename ξ)
-  | sigma A B => sigma (A.rename ξ) (B.rename (upR ξ))
-  | pair a b => pair (a.rename ξ) (b.rename ξ)
-  | fst p => fst (p.rename ξ)
-  | snd p => snd (p.rename ξ)
-  | ident A a b => ident (A.rename ξ) (a.rename ξ) (b.rename ξ)
-  | refl a => refl (a.rename ξ)
-  | jelim a C d b p => jelim (a.rename ξ) (C.rename ξ) (d.rename ξ) (b.rename ξ) (p.rename ξ)
-  | ann a A => ann (a.rename ξ) (A.rename ξ)
-  | recEmpty w => recEmpty w
-  | recCons l A R => recCons l (A.rename ξ) (R.rename (upR ξ))
-  | rvalEmpty => rvalEmpty
-  | rvalCons l a r => rvalCons l (a.rename ξ) (r.rename ξ)
-  | proj r l => proj (r.rename ξ) l
-
 /-- The substitution `σ` extended by `t` at the variable `0`. -/
 def scons (t : Term) (σ : Nat → Term) : Nat → Term
   | 0 => t
@@ -80,15 +53,6 @@ def subst (σ : Nat → Term) : Term → Term
   | rvalEmpty => rvalEmpty
   | rvalCons l a r => rvalCons l (a.subst σ) (r.subst σ)
   | proj r l => proj (r.subst σ) l
-
-theorem upR_comp (ξ ζ : Nat → Nat) : upR ξ ∘ upR ζ = upR (ξ ∘ ζ) := by
-  funext i; cases i <;> rfl
-
-theorem rename_rename (t : Term) :
-    ∀ (ξ ζ : Nat → Nat), (t.rename ζ).rename ξ = t.rename (ξ ∘ ζ) := by
-  induction t with
-  | bvar | sort | const => intro _ _; rfl
-  | _ => intro ξ ζ; simp only [rename, upR_comp, *]
 
 theorem up_comp_upR (σ : Nat → Term) (ξ : Nat → Nat) : up σ ∘ upR ξ = up (σ ∘ ξ) := by
   funext i; cases i <;> rfl
@@ -136,21 +100,6 @@ theorem subst_bvar (t : Term) : t.subst bvar = t := by
   induction t with
   | bvar | sort | const => rfl
   | _ => simp only [subst, up_bvar, *]
-
-theorem upR_liftVar (n k : Nat) : upR (fun i ↦ liftVar n i k) = fun i ↦ liftVar n i (k + 1) := by
-  funext i; cases i <;> simp [upR]
-
-theorem liftN_eq_rename (n : Nat) (t : Term) :
-    ∀ k : Nat, t.liftN n k = t.rename fun i ↦ liftVar n i k := by
-  induction t with
-  | bvar | sort | const => intro _; rfl
-  | _ => intro k; simp only [liftN, rename, upR_liftVar, *]
-
-theorem lift_eq_rename (t : Term) : t.lift = t.rename Nat.succ := by
-  rw [lift, liftN_eq_rename]
-  congr 1
-  funext i
-  simp [liftVar, Nat.add_comm]
 
 theorem up_instVar (a : Term) (k : Nat) :
     up (fun i ↦ instVar i a k) = fun i ↦ instVar i a (k + 1) := by

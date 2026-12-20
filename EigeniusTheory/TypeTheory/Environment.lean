@@ -41,6 +41,8 @@ which `r` is a member, as the own class `C_r` of `def:kg-theory` is, so that Rul
 structure KGDecl where
   /-- The type `Entity` of the resources. -/
   entity : Name
+  /-- The type `Class : Type₁` of declared classes (`def:kg-class-type`). -/
+  cls : Name
   /-- The classes. -/
   classes : List Name
   /-- The resources. -/
@@ -53,15 +55,17 @@ structure KGDecl where
   join : Name
   /-- The singleton former: `sing A a` is the singleton `A_a` of the chapter, formed over `A`. -/
   sing : Name
+  /-- The refinement former: `ref A C` is the meet `A ∧ C` (`def:kg-refinement`). -/
+  ref : Name
   /-- The eliminator of the joins (Rule `Join-E`). -/
   jcase : Name
   /-- The eliminator of the singletons (Rule `Sing-E`). -/
   singE : Name
 
-/-- The names a class system binds: `Entity`, the formers of joins and singletons with their
-eliminators, the classes, and the resources. -/
+/-- The names a class system binds: `Entity`, `Class`, the formers of joins, singletons, and
+refinements with their eliminators, the classes, and the resources. -/
 def KGDecl.names (k : KGDecl) : List Name :=
-  k.entity :: k.join :: k.sing :: k.jcase :: k.singE :: k.classes ++ k.resources
+  k.entity :: k.cls :: k.join :: k.sing :: k.ref :: k.jcase :: k.singE :: k.classes ++ k.resources
 
 /-- A class system binds distinct names, and the type of each resource is one of its classes. -/
 structure KGDecl.WF (k : KGDecl) : Prop where
@@ -69,6 +73,12 @@ structure KGDecl.WF (k : KGDecl) : Prop where
   resType : ∀ r ∈ k.resources, k.resType r ∈ k.classes
 
 theorem KGDecl.entity_mem_names (k : KGDecl) : k.entity ∈ k.names := by
+  simp [KGDecl.names]
+
+theorem KGDecl.cls_mem_names (k : KGDecl) : k.cls ∈ k.names := by
+  simp [KGDecl.names]
+
+theorem KGDecl.ref_mem_names (k : KGDecl) : k.ref ∈ k.names := by
   simp [KGDecl.names]
 
 theorem KGDecl.mem_names_of_class {k : KGDecl} {C : Name} (h : C ∈ k.classes) : C ∈ k.names := by
@@ -79,21 +89,36 @@ theorem KGDecl.mem_names_of_res {k : KGDecl} {r : Name} (h : r ∈ k.resources) 
 
 /-- The names of a class system are distinct. -/
 structure KGDecl.Distinct (k : KGDecl) : Prop where
+  entity_cls : k.entity ≠ k.cls
   entity_join : k.entity ≠ k.join
   entity_sing : k.entity ≠ k.sing
+  entity_ref : k.entity ≠ k.ref
   entity_jcase : k.entity ≠ k.jcase
   entity_singE : k.entity ≠ k.singE
   entity_class : k.entity ∉ k.classes
   entity_res : k.entity ∉ k.resources
+  cls_join : k.cls ≠ k.join
+  cls_sing : k.cls ≠ k.sing
+  cls_ref : k.cls ≠ k.ref
+  cls_jcase : k.cls ≠ k.jcase
+  cls_singE : k.cls ≠ k.singE
+  cls_class : k.cls ∉ k.classes
+  cls_res : k.cls ∉ k.resources
   join_sing : k.join ≠ k.sing
+  join_ref : k.join ≠ k.ref
   join_jcase : k.join ≠ k.jcase
   join_singE : k.join ≠ k.singE
   join_class : k.join ∉ k.classes
   join_res : k.join ∉ k.resources
+  sing_ref : k.sing ≠ k.ref
   sing_jcase : k.sing ≠ k.jcase
   sing_singE : k.sing ≠ k.singE
   sing_class : k.sing ∉ k.classes
   sing_res : k.sing ∉ k.resources
+  ref_jcase : k.ref ≠ k.jcase
+  ref_singE : k.ref ≠ k.singE
+  ref_class : k.ref ∉ k.classes
+  ref_res : k.ref ∉ k.resources
   jcase_singE : k.jcase ≠ k.singE
   jcase_class : k.jcase ∉ k.classes
   jcase_res : k.jcase ∉ k.resources
@@ -110,10 +135,12 @@ theorem distinct : k.Distinct := by
   have := h.nodup
   simp only [KGDecl.names, List.cons_append, List.nodup_cons, List.mem_cons, List.mem_append,
     not_or] at this
-  obtain ⟨⟨h₁, h₂, h₃, h₄, h₅, h₆⟩, ⟨h₇, h₈, h₉, h₁₀, h₁₁⟩, ⟨h₁₂, h₁₃, h₁₄, h₁₅⟩, ⟨h₁₆, h₁₇, h₁₈⟩,
-    ⟨h₁₉, h₂₀⟩, h₂₁⟩ := this
-  exact ⟨h₁, h₂, h₃, h₄, h₅, h₆, h₇, h₈, h₉, h₁₀, h₁₁, h₁₂, h₁₃, h₁₄, h₁₅, h₁₆, h₁₇, h₁₈, h₁₉, h₂₀,
-    fun r hr hc ↦ List.disjoint_of_nodup_append h₂₁ hc hr⟩
+  obtain ⟨⟨h1, h2, h3, h4, h5, h6, h7, h8⟩, ⟨h9, h10, h11, h12, h13, h14, h15⟩,
+    ⟨h16, h17, h18, h19, h20, h21⟩, ⟨h22, h23, h24, h25, h26⟩,
+    ⟨h27, h28, h29, h30⟩, ⟨h31, h32, h33⟩, ⟨h34, h35⟩, h36⟩ := this
+  exact ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16, h17, h18, h19, h20,
+    h21, h22, h23, h24, h25, h26, h27, h28, h29, h30, h31, h32, h33, h34, h35,
+    fun r hr hc ↦ List.disjoint_of_nodup_append h36 hc hr⟩
 
 /-- `Entity` is not a class. -/
 theorem entity_not_class : k.entity ∉ k.classes :=
@@ -137,6 +164,15 @@ def Term.mkJoin (j : Name) (l : Level) (A B : Term) : Term :=
 def Term.mkSing (s : Name) (l : Level) (A a : Term) : Term :=
   app (app (const s [l]) A) a
 
+/-- `A ∧ C` at the level `l`: the refinement former `r` applied to a type and a class. -/
+def Term.mkRef (r : Name) (l : Level) (A C : Term) : Term :=
+  app (app (const r [l]) A) C
+
+/-- The iterated refinement `R ∧ ⋀ cs` of a record type `R` by a list of class names `cs`. -/
+def Term.mkRefs (r : Name) (l : Level) (R : Term) : List Name → Term
+  | [] => R
+  | C :: cs => mkRef r l (mkRefs r l R cs) (const C [])
+
 @[simp] theorem Term.liftN_mkJoin (j : Name) (l : Level) (A B : Term) (n k : Nat) :
     (mkJoin j l A B).liftN n k = mkJoin j l (A.liftN n k) (B.liftN n k) := rfl
 
@@ -155,6 +191,33 @@ def Term.mkSing (s : Name) (l : Level) (A a : Term) : Term :=
 @[simp] theorem Term.instL_mkSing (s : Name) (l : Level) (A a : Term) (ls : List Level) :
     (mkSing s l A a).instL ls = mkSing s (l.inst ls) (A.instL ls) (a.instL ls) := rfl
 
+@[simp] theorem Term.liftN_mkRef (r : Name) (l : Level) (A C : Term) (n k : Nat) :
+    (mkRef r l A C).liftN n k = mkRef r l (A.liftN n k) (C.liftN n k) := rfl
+
+@[simp] theorem Term.inst_mkRef (r : Name) (l : Level) (A C e : Term) (k : Nat) :
+    (mkRef r l A C).inst e k = mkRef r l (A.inst e k) (C.inst e k) := rfl
+
+@[simp] theorem Term.instL_mkRef (r : Name) (l : Level) (A C : Term) (ls : List Level) :
+    (mkRef r l A C).instL ls = mkRef r (l.inst ls) (A.instL ls) (C.instL ls) := rfl
+
+@[simp] theorem Term.liftN_mkRefs (r : Name) (l : Level) (R : Term) (cs : List Name) (n k : Nat) :
+    (mkRefs r l R cs).liftN n k = mkRefs r l (R.liftN n k) cs := by
+  induction cs with
+  | nil => rfl
+  | cons C cs ih => simp only [mkRefs, liftN_mkRef, ih]; rfl
+
+@[simp] theorem Term.inst_mkRefs (r : Name) (l : Level) (R : Term) (cs : List Name) (e : Term)
+    (k : Nat) : (mkRefs r l R cs).inst e k = mkRefs r l (R.inst e k) cs := by
+  induction cs with
+  | nil => rfl
+  | cons C cs ih => simp only [mkRefs, inst_mkRef, ih]; rfl
+
+@[simp] theorem Term.instL_mkRefs (r : Name) (l : Level) (R : Term) (cs : List Name)
+    (ls : List Level) : (mkRefs r l R cs).instL ls = mkRefs r (l.inst ls) (R.instL ls) cs := by
+  induction cs with
+  | nil => rfl
+  | cons C cs ih => simp only [mkRefs, instL_mkRef, ih]; rfl
+
 theorem Term.levelWF_mkJoin {U : Nat} {j : Name} {l : Level} {A B : Term} (hl : l.WF U)
     (hA : A.LevelWF U) (hB : B.LevelWF U) : (mkJoin j l A B).LevelWF U :=
   ⟨⟨by simpa [LevelWF] using hl, hA⟩, hB⟩
@@ -163,6 +226,16 @@ theorem Term.levelWF_mkSing {U : Nat} {s : Name} {l : Level} {A a : Term} (hl : 
     (hA : A.LevelWF U) (ha : a.LevelWF U) : (mkSing s l A a).LevelWF U :=
   ⟨⟨by simpa [LevelWF] using hl, hA⟩, ha⟩
 
+theorem Term.levelWF_mkRef {U : Nat} {r : Name} {l : Level} {A C : Term} (hl : l.WF U)
+    (hA : A.LevelWF U) (hC : C.LevelWF U) : (mkRef r l A C).LevelWF U :=
+  ⟨⟨by simpa [LevelWF] using hl, hA⟩, hC⟩
+
+theorem Term.levelWF_mkRefs {U : Nat} {r : Name} {l : Level} {R : Term} {cs : List Name}
+    (hl : l.WF U) (hR : R.LevelWF U) : (mkRefs r l R cs).LevelWF U := by
+  induction cs with
+  | nil => exact hR
+  | cons C cs ih => exact levelWF_mkRef hl ih (by simp [LevelWF])
+
 theorem Term.closedN_mkJoin {j : Name} {l : Level} {A B : Term} {k : Nat} (hA : A.ClosedN k)
     (hB : B.ClosedN k) : (mkJoin j l A B).ClosedN k :=
   ⟨⟨trivial, hA⟩, hB⟩
@@ -170,6 +243,16 @@ theorem Term.closedN_mkJoin {j : Name} {l : Level} {A B : Term} {k : Nat} (hA : 
 theorem Term.closedN_mkSing {s : Name} {l : Level} {A a : Term} {k : Nat} (hA : A.ClosedN k)
     (ha : a.ClosedN k) : (mkSing s l A a).ClosedN k :=
   ⟨⟨trivial, hA⟩, ha⟩
+
+theorem Term.closedN_mkRef {r : Name} {l : Level} {A C : Term} {k : Nat} (hA : A.ClosedN k)
+    (hC : C.ClosedN k) : (mkRef r l A C).ClosedN k :=
+  ⟨⟨trivial, hA⟩, hC⟩
+
+theorem Term.closedN_mkRefs {r : Name} {l : Level} {R : Term} {cs : List Name} {k : Nat}
+    (hR : R.ClosedN k) : (mkRefs r l R cs).ClosedN k := by
+  induction cs with
+  | nil => exact hR
+  | cons C cs ih => exact closedN_mkRef ih trivial
 
 /-- A property of two terms holds of a term that is one of them. -/
 theorem Term.of_eq_or {P : Term → Prop} {T T₁ T₂ : Term} (h : T = T₁ ∨ T = T₂) (h₁ : P T₁)
@@ -184,11 +267,23 @@ theorem Term.of_eq_or {P : Term → Prop} {T T₁ T₂ : Term} (h : T = T₁ ∨
 @[simp] theorem Term.erase_mkSing (s : Name) (l : Level) (A a : Term) :
     (mkSing s l A a).erase = mkSing s l A.erase a.erase := rfl
 
+@[simp] theorem Term.erase_mkRef (r : Name) (l : Level) (A C : Term) :
+    (mkRef r l A C).erase = mkRef r l A.erase C.erase := rfl
+
+@[simp] theorem Term.erase_mkRefs (r : Name) (l : Level) (R : Term) (cs : List Name) :
+    (mkRefs r l R cs).erase = mkRefs r l R.erase cs := by
+  induction cs with
+  | nil => rfl
+  | cons C cs ih => simp only [mkRefs, erase_mkRef, ih]; rfl
+
 theorem Term.mkJoin_eq_mkApp (j : Name) (l : Level) (A B : Term) :
     mkJoin j l A B = mkApp (const j [l]) [A, B] := rfl
 
 theorem Term.mkSing_eq_mkApp (s : Name) (l : Level) (A a : Term) :
     mkSing s l A a = mkApp (const s [l]) [A, a] := rfl
+
+theorem Term.mkRef_eq_mkApp (r : Name) (l : Level) (A C : Term) :
+    mkRef r l A C = mkApp (const r [l]) [A, C] := rfl
 
 namespace KGDecl
 
@@ -199,6 +294,10 @@ def joinType : Term :=
 /-- The type of the singleton former, `Π (A : Sort (u+1)) (a : A). Sort (u+1)`. -/
 def singType : Term :=
   pi (sort (.succ (.param 0))) (pi (bvar 0) (sort (.succ (.param 0))))
+
+/-- The type of the refinement former, `Π (A : Sort (u+1)) (C : Set). Sort (u+1)`. -/
+def refType : Term :=
+  pi (sort (.succ (.param 0))) (pi (sort (.succ .zero)) (sort (.succ (.param 0))))
 
 /-- The type of Rule `Join-E`, `Π (T₁ T₂ : Sort (u+1)) (P : T₁ ∨ T₂ → Prop) (t : T₁ ∨ T₂)
 (h₁ : Π x:T₁. P x) (h₂ : Π x:T₂. P x). P t`. -/
@@ -221,6 +320,9 @@ theorem joinType_closed : joinType.Closed := by
 
 theorem singType_closed : singType.Closed := by
   simp [singType, ClosedN]
+
+theorem refType_closed : refType.Closed := by
+  simp [refType, ClosedN]
 
 theorem jcaseType_closed (k : KGDecl) : k.jcaseType.Closed := by
   simp [jcaseType, mkJoin, ClosedN]
@@ -263,9 +365,11 @@ def typeOf? : Decl → Name → Option (Nat × Term)
       else (d.ctors.find? fun k ↦ k.name = c').map fun k ↦ (d.nlevels, d.ctorType k)
   | kg k, c' =>
       if c' = k.entity ∨ c' ∈ k.classes then some (0, sort (.succ .zero))
+      else if c' = k.cls then some (0, sort (.succ (.succ .zero)))
       else if c' ∈ k.resources then some (0, const (k.resType c') [])
       else if c' = k.join then some (1, KGDecl.joinType)
       else if c' = k.sing then some (1, KGDecl.singType)
+      else if c' = k.ref then some (1, KGDecl.refType)
       else if c' = k.jcase then some (1, k.jcaseType)
       else if c' = k.singE then some (1, k.singEType)
       else none
@@ -413,6 +517,48 @@ of the knowledge graph, the types that Rules `Join-L` and `Sing-Sub` lead into. 
 def KGConst (E : Env) (S : RuleSet) (c : Name) : Prop :=
   ∃ k, E.find? c = some (.kg k) ∧ S.arity c = none
 
+/-- `cls` is the type `Class` of a class system in force, with no rules in `S`
+(`def:kg-class-type`). -/
+def KGCls (E : Env) (S : RuleSet) (cls : Name) : Prop :=
+  ∃ k, E.find? cls = some (.kg k) ∧ k.WF ∧ cls = k.cls ∧ S.arity cls = none
+
+/-- `C` is a class of the class system in force whose class universe is `cls`
+(`def:kg-class-type`). -/
+def KGClassCls (E : Env) (S : RuleSet) (C cls : Name) : Prop :=
+  ∃ k, E.find? C = some (.kg k) ∧ E.find? cls = some (.kg k) ∧ k.WF ∧ C ∈ k.classes ∧
+    cls = k.cls ∧ S.arity C = none ∧ S.arity cls = none
+
+/-- `cls` is the class universe and `e` is `Entity` of the same class system in force
+(`def:kg-class-type`, Rule `A-Class-Var`). -/
+def KGClassEnt (E : Env) (S : RuleSet) (cls e : Name) : Prop :=
+  ∃ k, E.find? cls = some (.kg k) ∧ E.find? e = some (.kg k) ∧ k.WF ∧ cls = k.cls ∧
+    e = k.entity ∧ S.arity cls = none ∧ S.arity e = none
+
+/-- `r` is the refinement former of a class system in force, with no rules in `S`
+(`def:kg-refinement`, Rule `Ref-Sub`). -/
+def KGRef (E : Env) (S : RuleSet) (r : Name) : Prop :=
+  ∃ k, E.find? r = some (.kg k) ∧ k.WF ∧ r = k.ref ∧ S.arity r = none
+
+/-- `C` is a class of the class system in force whose refinement former is `r`. -/
+def KGClassIn (E : Env) (S : RuleSet) (C r : Name) : Prop :=
+  ∃ k, E.find? C = some (.kg k) ∧ E.find? r = some (.kg k) ∧ k.WF ∧ C ∈ k.classes ∧
+    r = k.ref ∧ S.arity C = none ∧ S.arity r = none
+
+/-- A graph type (`def:kg-graph-type`): a type definitionally equal to a constant of a class
+system applied to arguments (a class, `Entity`, a join, a singleton, a refinement) or to a
+record type. -/
+inductive IsGraphType (E : Env) (S : RuleSet) (B : Term) : Prop
+  | kgConst {c : Name} {ls : List Level} {as : List Term} :
+      S.DefEq B (mkApp (const c ls) as) → E.KGConst S c → IsGraphType E S B
+  | recTy {R : Term} {w : Level} :
+      S.DefEq B R → R.IsRecTy w → IsGraphType E S B
+
+/-- `D` is a universe at level `ℓ` well formed in scope `U`, or (in `K₁`) the class universe
+`Class` at level `1` (`Set`, `def:kg-class-type`). -/
+def TypeSort (E : Env) (S : RuleSet) (U : Nat) (k1 : Bool) (D : Term) (ℓ : Level) : Prop :=
+  (S.DefEq D (Term.sort ℓ) ∧ ℓ.WF U) ∨
+  (k1 = true ∧ ℓ = .succ .zero ∧ ∃ cls, E.KGCls S cls ∧ S.DefEq D (Term.const cls []))
+
 section Formers
 
 variable {E E' : Env} {S S' : RuleSet}
@@ -429,6 +575,29 @@ theorem KGConst.mono (h : E.KGLe E' S') {c : Name} (hc : E.KGConst S c) : E'.KGC
   let ⟨k, h₁, _⟩ := hc
   ⟨k, (h _ _ h₁).1, (h _ _ h₁).2⟩
 
+theorem KGCls.mono (h : E.KGLe E' S') {cls : Name} (hc : E.KGCls S cls) : E'.KGCls S' cls :=
+  let ⟨k, h₁, h₂, h₃, _⟩ := hc
+  ⟨k, (h _ _ h₁).1, h₂, h₃, (h _ _ h₁).2⟩
+
+theorem KGClassCls.mono (h : E.KGLe E' S') {C cls : Name} (hc : E.KGClassCls S C cls) :
+    E'.KGClassCls S' C cls :=
+  let ⟨k, h₁, h₂, h₃, h₄, h₅, _, _⟩ := hc
+  ⟨k, (h _ _ h₁).1, (h _ _ h₂).1, h₃, h₄, h₅, (h _ _ h₁).2, (h _ _ h₂).2⟩
+
+theorem KGClassEnt.mono (h : E.KGLe E' S') {cls e : Name} (hc : E.KGClassEnt S cls e) :
+    E'.KGClassEnt S' cls e :=
+  let ⟨k, h₁, h₂, h₃, h₄, h₅, _, _⟩ := hc
+  ⟨k, (h _ _ h₁).1, (h _ _ h₂).1, h₃, h₄, h₅, (h _ _ h₁).2, (h _ _ h₂).2⟩
+
+theorem KGRef.mono (h : E.KGLe E' S') {r : Name} (hr : E.KGRef S r) : E'.KGRef S' r :=
+  let ⟨k, h₁, h₂, h₃, _⟩ := hr
+  ⟨k, (h _ _ h₁).1, h₂, h₃, (h _ _ h₁).2⟩
+
+theorem KGClassIn.mono (h : E.KGLe E' S') {C r : Name} (hc : E.KGClassIn S C r) :
+    E'.KGClassIn S' C r :=
+  let ⟨k, h₁, h₂, h₃, h₄, h₅, _, _⟩ := hc
+  ⟨k, (h _ _ h₁).1, (h _ _ h₂).1, h₃, h₄, h₅, (h _ _ h₁).2, (h _ _ h₂).2⟩
+
 theorem KGJoin.arity {j : Name} (h : E.KGJoin S j) : S.arity j = none :=
   h.choose_spec.2.2.2
 
@@ -437,6 +606,100 @@ theorem KGSing.arity {s : Name} (h : E.KGSing S s) : S.arity s = none :=
 
 theorem KGConst.arity {c : Name} (h : E.KGConst S c) : S.arity c = none :=
   h.choose_spec.2
+
+theorem KGCls.arity {cls : Name} (h : E.KGCls S cls) : S.arity cls = none :=
+  h.choose_spec.2.2.2
+
+theorem KGRef.arity {r : Name} (h : E.KGRef S r) : S.arity r = none :=
+  h.choose_spec.2.2.2
+
+theorem KGCls.kgConst {cls : Name} (h : E.KGCls S cls) : E.KGConst S cls :=
+  let ⟨k, h₁, _, _, h₄⟩ := h
+  ⟨k, h₁, h₄⟩
+
+theorem KGRef.kgConst {r : Name} (h : E.KGRef S r) : E.KGConst S r :=
+  let ⟨k, h₁, _, _, h₄⟩ := h
+  ⟨k, h₁, h₄⟩
+
+theorem KGClassEnt.kgCls {cls e : Name} (h : E.KGClassEnt S cls e) : E.KGCls S cls :=
+  let ⟨k, h₁, _, h₃, h₄, _, h₆, _⟩ := h
+  ⟨k, h₁, h₃, h₄, h₆⟩
+
+theorem KGClassEnt.kgConst_entity {cls e : Name} (h : E.KGClassEnt S cls e) : E.KGConst S e :=
+  let ⟨k, _, h₂, _, _, _, _, h₇⟩ := h
+  ⟨k, h₂, h₇⟩
+
+theorem KGClassEnt.arity_cls {cls e : Name} (h : E.KGClassEnt S cls e) : S.arity cls = none :=
+  h.choose_spec.2.2.2.2.2.1
+
+theorem KGClassEnt.arity_entity {cls e : Name} (h : E.KGClassEnt S cls e) : S.arity e = none :=
+  h.choose_spec.2.2.2.2.2.2
+
+theorem KGClassEnt.type?_entity {cls e : Name} (h : E.KGClassEnt S cls e) :
+    E.type? e = some (0, sort (.succ .zero)) := by
+  obtain ⟨k, -, h₂, -, -, rfl, -⟩ := h
+  simp [type?, h₂, Decl.typeOf?]
+
+theorem KGClassEnt.not_class_entity {cls e D : Name}
+    (h : E.KGClassEnt S cls e) (h' : E.KGClass S' e D) : False := by
+  obtain ⟨k, -, h₂, hk, -, rfl, -⟩ := h
+  obtain ⟨k', h₁', -, h₃', -⟩ := h'
+  rw [h₂] at h₁'
+  cases h₁'
+  exact hk.entity_not_class h₃'
+
+theorem KGClassEnt.not_anc_entity {cls e D : Name}
+    (h : E.KGClassEnt S cls e) (h' : E.KGAnc S' e D) : False := by
+  obtain ⟨k, -, h₂, hk, -, rfl, -⟩ := h
+  obtain ⟨k', h₁', -, h₃', -⟩ := h'
+  rw [h₂] at h₁'
+  cases h₁'
+  exact hk.entity_not_class h₃'
+
+theorem KGClassCls.kgCls {C cls : Name} (h : E.KGClassCls S C cls) : E.KGCls S cls :=
+  let ⟨k, _, h₂, h₃, _, h₅, _, h₇⟩ := h
+  ⟨k, h₂, h₃, h₅, h₇⟩
+
+theorem KGClassCls.type?_class {C cls : Name} (h : E.KGClassCls S C cls) :
+    E.type? C = some (0, sort (.succ .zero)) := by
+  obtain ⟨k, h₁, -, -, h₄, -⟩ := h
+  simp [type?, h₁, Decl.typeOf?, h₄]
+
+theorem KGClassIn.type?_class {C r : Name} (h : E.KGClassIn S C r) :
+    E.type? C = some (0, sort (.succ .zero)) := by
+  obtain ⟨k, h₁, -, -, h₄, -⟩ := h
+  simp [type?, h₁, Decl.typeOf?, h₄]
+
+theorem KGClassIn.arity_class {C r : Name} (h : E.KGClassIn S C r) : S.arity C = none :=
+  h.choose_spec.2.2.2.2.2.1
+
+theorem KGCls.type? {cls : Name} (h : E.KGCls S cls) :
+    E.type? cls = some (0, sort (.succ (.succ .zero))) := by
+  obtain ⟨k, h₁, hk, rfl, -⟩ := h
+  have hd := hk.distinct
+  simp [Env.type?, h₁, Decl.typeOf?, hd.entity_cls.symm, hd.cls_class]
+
+theorem KGRef.type? {r : Name} (h : E.KGRef S r) : E.type? r = some (1, KGDecl.refType) := by
+  obtain ⟨k, h₁, hk, rfl, -⟩ := h
+  have hd := hk.distinct
+  simp [Env.type?, h₁, Decl.typeOf?, hd.entity_ref.symm, hd.ref_class, hd.cls_ref.symm,
+    hd.ref_res, hd.join_ref.symm, hd.sing_ref.symm]
+
+theorem KGJoin.ne_ref {j r : Name} (hj : E.KGJoin S j) (hr : E.KGRef S' r) : j ≠ r := by
+  rintro rfl
+  obtain ⟨k, h₁, hk, rfl, -⟩ := hj
+  obtain ⟨k', h₁', -, h₃', -⟩ := hr
+  rw [h₁] at h₁'
+  cases h₁'
+  exact hk.distinct.join_ref h₃'
+
+theorem KGSing.ne_ref {s r : Name} (hs : E.KGSing S s) (hr : E.KGRef S' r) : s ≠ r := by
+  rintro rfl
+  obtain ⟨k, h₁, hk, rfl, -⟩ := hs
+  obtain ⟨k', h₁', -, h₃', -⟩ := hr
+  rw [h₁] at h₁'
+  cases h₁'
+  exact hk.distinct.sing_ref h₃'
 
 theorem KGJoin.kgConst {j : Name} (h : E.KGJoin S j) : E.KGConst S j :=
   let ⟨k, h₁, _, _, h₄⟩ := h
@@ -474,13 +737,116 @@ theorem KGJoin.ne_sing {j s : Name} (hj : E.KGJoin S j) (hs : E.KGSing S' s) : j
 theorem KGJoin.type? {j : Name} (h : E.KGJoin S j) : E.type? j = some (1, KGDecl.joinType) := by
   obtain ⟨k, h₁, hk, rfl, -⟩ := h
   have hd := hk.distinct
-  simp [Env.type?, h₁, Decl.typeOf?, hd.entity_join.symm, hd.join_class, hd.join_res]
+  simp [Env.type?, h₁, Decl.typeOf?, hd.entity_join.symm, hd.join_class, hd.cls_join.symm,
+    hd.join_res]
 
 theorem KGSing.type? {s : Name} (h : E.KGSing S s) : E.type? s = some (1, KGDecl.singType) := by
   obtain ⟨k, h₁, hk, rfl, -⟩ := h
   have hd := hk.distinct
-  simp [Env.type?, h₁, Decl.typeOf?, hd.entity_sing.symm, hd.sing_class, hd.sing_res,
-    hd.join_sing.symm]
+  simp [Env.type?, h₁, Decl.typeOf?, hd.entity_sing.symm, hd.sing_class, hd.cls_sing.symm,
+    hd.sing_res, hd.join_sing.symm]
+
+theorem IsGraphType.defEq_left (hS : S.Stable) (hL : S.LevelCompat) {A B : Term}
+    (h : E.IsGraphType S B) (hAB : S.DefEq A B) : E.IsGraphType S A := by
+  cases h with
+  | kgConst hB hc => exact .kgConst (hAB.trans hS hL hB) hc
+  | recTy hB hR => exact .recTy (hAB.trans hS hL hB) hR
+
+theorem IsGraphType.liftN {B : Term} (h : E.IsGraphType S B) (n k : Nat) :
+    E.IsGraphType S (B.liftN n k) := by
+  cases h with
+  | kgConst hB hc =>
+    have h' := RuleSet.DefEq.liftN hB n k
+    rw [Term.mkApp_liftN] at h'
+    exact .kgConst h' hc
+  | recTy hB hR => exact .recTy (RuleSet.DefEq.liftN hB n k) (hR.liftN n k)
+
+theorem IsGraphType.inst {B : Term} (h : E.IsGraphType S B) (a : Term) (k : Nat) :
+    E.IsGraphType S (B.inst a k) := by
+  cases h with
+  | kgConst hB hc =>
+    have h' := RuleSet.DefEq.inst hB (RuleSet.DefEq.refl a) k
+    rw [Term.mkApp_inst] at h'
+    exact .kgConst h' hc
+  | recTy hB hR => exact .recTy (RuleSet.DefEq.inst hB (RuleSet.DefEq.refl a) k) (hR.inst a k)
+
+theorem IsGraphType.ne_sort (hS : S.Stable) (hL : S.LevelCompat) {B : Term} {ℓ : Level}
+    (h : E.IsGraphType S B) : ¬ S.DefEq B (Term.sort ℓ) := by
+  intro hs
+  cases h with
+  | kgConst hB hc =>
+    exact RuleSet.DefEq.ne_of_head_ne (hd := .const _) (hd' := .sort)
+      (Term.head?_mkApp_const ..) rfl nofun (fun _ he ↦ by cases he; exact hc.arity) nofun
+      (hB.symm.trans hS hL hs)
+  | recTy hB hR =>
+    exact RuleSet.DefEq.isRecTy_ne_former (hd := .sort) hR rfl nofun (fun _ ↦ nofun) nofun
+      (hB.symm.trans hS hL hs)
+
+theorem IsGraphType.ne_pi (hS : S.Stable) (hL : S.LevelCompat) {B A₁ B₁ : Term}
+    (h : E.IsGraphType S B) : ¬ S.DefEq B (Term.pi A₁ B₁) := by
+  intro hp
+  cases h with
+  | kgConst hB hc =>
+    exact RuleSet.DefEq.ne_of_head_ne (hd := .const _) (hd' := .pi)
+      (Term.head?_mkApp_const ..) rfl nofun (fun _ he ↦ by cases he; exact hc.arity) nofun
+      (hB.symm.trans hS hL hp)
+  | recTy hB hR =>
+    exact RuleSet.DefEq.isRecTy_ne_former (hd := .pi) hR rfl nofun (fun _ ↦ nofun) nofun
+      (hB.symm.trans hS hL hp)
+
+theorem TypeSort.sort {U : Nat} {k1 : Bool} {D : Term} {ℓ : Level}
+    (hD : S.DefEq D (Term.sort ℓ)) (hℓ : ℓ.WF U) : E.TypeSort S U k1 D ℓ :=
+  Or.inl ⟨hD, hℓ⟩
+
+theorem TypeSort.cls {U : Nat} {k1 : Bool} {D : Term} {cls : Name}
+    (hk : k1 = true) (hc : E.KGCls S cls) (hD : S.DefEq D (Term.const cls [])) :
+    E.TypeSort S U k1 D (.succ .zero) :=
+  Or.inr ⟨hk, rfl, cls, hc, hD⟩
+
+theorem TypeSort.levelWF {U : Nat} {k1 : Bool} {D : Term} {ℓ : Level}
+    (h : E.TypeSort S U k1 D ℓ) : ℓ.WF U := by
+  rcases h with ⟨-, hℓ⟩ | ⟨-, rfl, -⟩
+  · exact hℓ
+  · trivial
+
+theorem TypeSort.defEq_left (hS : S.Stable) (hL : S.LevelCompat) {U : Nat} {k1 : Bool}
+    {D D' : Term} {ℓ : Level} (hD'D : S.DefEq D' D) (h : E.TypeSort S U k1 D ℓ) :
+    E.TypeSort S U k1 D' ℓ := by
+  rcases h with ⟨hD, hℓ⟩ | ⟨hk, rfl, cls, hc, hD⟩
+  · exact Or.inl ⟨hD'D.trans hS hL hD, hℓ⟩
+  · exact Or.inr ⟨hk, rfl, cls, hc, hD'D.trans hS hL hD⟩
+
+theorem TypeSort.liftN {U : Nat} {k1 : Bool} {D : Term} {ℓ : Level}
+    (h : E.TypeSort S U k1 D ℓ) (n k : Nat) : E.TypeSort S U k1 (D.liftN n k) ℓ := by
+  rcases h with ⟨hD, hℓ⟩ | ⟨hk, rfl, cls, hc, hD⟩
+  · exact Or.inl ⟨RuleSet.DefEq.liftN hD n k, hℓ⟩
+  · exact Or.inr ⟨hk, rfl, cls, hc, RuleSet.DefEq.liftN hD n k⟩
+
+theorem TypeSort.inst {U : Nat} {k1 : Bool} {D : Term} {ℓ : Level}
+    (h : E.TypeSort S U k1 D ℓ) (a : Term) (k : Nat) : E.TypeSort S U k1 (D.inst a k) ℓ := by
+  rcases h with ⟨hD, hℓ⟩ | ⟨hk, rfl, cls, hc, hD⟩
+  · exact Or.inl ⟨RuleSet.DefEq.inst hD (RuleSet.DefEq.refl a) k, hℓ⟩
+  · exact Or.inr ⟨hk, rfl, cls, hc, RuleSet.DefEq.inst hD (RuleSet.DefEq.refl a) k⟩
+
+theorem TypeSort.unique (hS : S.Stable) (hL : S.LevelCompat) {U : Nat} {k1 : Bool}
+    {D₁ D₂ : Term} {ℓ₁ ℓ₂ : Level} (hD : S.DefEq D₁ D₂)
+    (h₁ : E.TypeSort S U k1 D₁ ℓ₁) (h₂ : E.TypeSort S U k1 D₂ ℓ₂) : ℓ₁ ≈ ℓ₂ := by
+  rcases h₁ with ⟨h₁, -⟩ | ⟨-, rfl, cls₁, hc₁, h₁⟩ <;>
+    rcases h₂ with ⟨h₂, -⟩ | ⟨-, rfl, cls₂, hc₂, h₂⟩
+  · exact RuleSet.DefEq.sort_inj ((h₁.symm.trans hS hL hD).trans hS hL h₂)
+  · exact absurd ((h₁.symm.trans hS hL hD).trans hS hL h₂)
+      (RuleSet.DefEq.ne_of_head_ne (hd := .sort) (hd' := .const _) rfl rfl nofun nofun
+        (fun _ he ↦ by cases he; exact hc₂.arity))
+  · exact absurd ((h₁.symm.trans hS hL hD).trans hS hL h₂)
+      (RuleSet.DefEq.ne_of_head_ne (hd := .const _) (hd' := .sort) rfl rfl nofun
+        (fun _ he ↦ by cases he; exact hc₁.arity) nofun)
+  · exact Setoid.refl _
+
+theorem TypeSort.of_zero {U : Nat} {k1 : Bool} {D : Term} {ℓ : Level} {lv : Nat → Nat}
+    (h : E.TypeSort S U k1 D ℓ) (hz : ℓ.eval lv = 0) : S.DefEq D (Term.sort ℓ) ∧ ℓ.WF U := by
+  rcases h with h | ⟨-, rfl, -⟩
+  · exact h
+  · simp [Level.eval] at hz
 
 end Formers
 

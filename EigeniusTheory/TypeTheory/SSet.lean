@@ -687,6 +687,18 @@ noncomputable def envModelNilOf (V : Nat → ZFSet.{u}) (B : ℕ∞)
   kg_sing hs := by
     obtain ⟨k, hk, -⟩ := hs
     simp [Env.find?] at hk
+  kg_cls_sub_set hc := by
+    obtain ⟨k, hk, -⟩ := hc
+    simp [Env.find?] at hk
+  kg_cls_mem hc := by
+    obtain ⟨k, hk, -⟩ := hc
+    simp [Env.find?] at hk
+  kg_cls_ent hc := by
+    obtain ⟨k, hk, -⟩ := hc
+    simp [Env.find?] at hk
+  kg_ref hr := by
+    obtain ⟨k, hk, -⟩ := hr
+    simp [Env.find?] at hk
 
 /-- `Π P:Prop. P` has no element in the model: its codomain at `∅ ∈ Prop` is `∅`, whether or not
 the bound variable is read as a proof. -/

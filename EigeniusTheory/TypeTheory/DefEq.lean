@@ -1283,6 +1283,105 @@ theorem ne_of_head_ne {a b : Term} {hd hd' : Head} (ha : head? a = some hd)
     (hno' : ∀ c, hd' = .const c → S.arity c = none) : ¬ S.DefEq a b :=
   fun h ↦ hne (head_eq h ha hb hno hno')
 
+/-- Two record types built by `mkRecTy` are definitionally equal only if their levels are
+equivalent and they have identical labels in the same order with definitionally equal field
+types. -/
+theorem mkRecTy_inj {w w' : Level} : ∀ {fs fs' : List (Name × Term)},
+    S.DefEq (Term.mkRecTy w fs) (Term.mkRecTy w' fs') →
+      w ≈ w' ∧ fs.length = fs'.length ∧ fs.map Prod.fst = fs'.map Prod.fst ∧
+        ∀ (i : Nat) (l : Name) (A A' : Term),
+          fs[i]? = some (l, A) → fs'[i]? = some (l, A') → S.DefEq A A'
+  | [], [], h => ⟨recEmpty_inj h, rfl, rfl, fun _ _ _ _ h₁ _ ↦ by simp at h₁⟩
+  | [], (_, _) :: _, h =>
+    absurd h (ne_of_head_ne rfl rfl nofun nofun nofun)
+  | (_, _) :: _, [], h =>
+    absurd h (ne_of_head_ne rfl rfl nofun nofun nofun)
+  | (_, _) :: fs₁, (_, _) :: fs₂, h => by
+    obtain ⟨rfl, hA, hR⟩ := recCons_inj h
+    obtain ⟨hw, hlen, hlab, hfields⟩ := mkRecTy_inj hR
+    refine ⟨hw, congrArg Nat.succ hlen, by simp [hlab], fun i l A A' h₁ h₂ ↦ ?_⟩
+    cases i with
+    | zero =>
+      simp only [List.getElem?_cons_zero, Option.some.injEq, Prod.mk.injEq] at h₁ h₂
+      obtain ⟨rfl, rfl⟩ := h₁
+      obtain ⟨-, rfl⟩ := h₂
+      exact hA
+    | succ i =>
+      exact hfields i l A A' h₁ h₂
+
+/-- `instList` respects definitional equality. -/
+theorem instList {t t' : Term} (ht : S.DefEq t t') :
+    ∀ {es es' : List Term}, Pointwise S.DefEq es es' →
+      S.DefEq (t.instList es) (t'.instList es')
+  | [], [], _ => ht
+  | _ :: _, [], h => absurd h.1 (by simp)
+  | [], _ :: _, h => absurd h.1 (by simp)
+  | e :: es, e' :: es', h => by
+    have hlen : es.length = es'.length := Nat.succ.inj h.1
+    have he : S.DefEq e e' := h.2 0 (Nat.zero_lt_succ _)
+    have hes : Pointwise S.DefEq es es' :=
+      ⟨hlen, fun i hi ↦ h.2 (i + 1) (Nat.succ_lt_succ hi)⟩
+    simp only [Term.instList, hlen]
+    exact instList (DefEq.inst ht he _) hes
+
+/-- `recFieldType?` respects definitional equality of both the target record and the record type. -/
+theorem recFieldTypeAux {r r' : Term} (hr : S.DefEq r r') (l : Name) :
+    ∀ {R R' : Term} {w w' : Level} {es es' : List Term} {A A' : Term},
+      R.IsRecTy w → R'.IsRecTy w' → S.DefEq R R' → Pointwise S.DefEq es es' →
+      Term.recFieldTypeAux r l es R = some A → Term.recFieldTypeAux r' l es' R' = some A' →
+      S.DefEq A A'
+  | _, _, _, _, _, _, _, _, .empty _, .empty _, _, _, h₁, _ => by simp [Term.recFieldTypeAux] at h₁
+  | _, _, _, _, _, _, _, _, .empty _, .cons _ _ _ _ _, hR, _, _, _ =>
+    absurd hR (ne_of_head_ne rfl rfl nofun nofun nofun)
+  | _, _, _, _, _, _, _, _, .cons _ _ _ _ _, .empty _, hR, _, _, _ =>
+    absurd hR (ne_of_head_ne rfl rfl nofun nofun nofun)
+  | _, _, _, _, es, es', A, A', .cons k₁ B₁ R₁ hR₁ _, .cons k₂ B₂ R₂ hR₂ _, hR, hes, h₁, h₂ => by
+    obtain ⟨rfl, hB, hRest⟩ := recCons_inj hR
+    simp only [Term.recFieldTypeAux] at h₁ h₂
+    split_ifs at h₁ h₂ with heq
+    · obtain rfl := Option.some.inj h₁
+      obtain rfl := Option.some.inj h₂
+      exact instList hB hes
+    · have happ : Pointwise S.DefEq (es ++ [Term.proj r k₁]) (es' ++ [Term.proj r' k₁]) := by
+        refine ⟨by simp [hes.1], fun i hi ↦ ?_⟩
+        by_cases hlt : i < es.length
+        · have hlt' : i < es'.length := hes.1 ▸ hlt
+          simp only [List.getElem_append_left hlt, List.getElem_append_left hlt']
+          exact hes.2 i hlt
+        · have heq' : i = es.length := by simp at hi; omega
+          have heq'' : i = es'.length := hes.1 ▸ heq'
+          subst heq'
+          simp only [List.getElem_append_right (Nat.le_refl _), Nat.sub_self,
+            List.getElem_cons_zero]
+          have hle : es'.length ≤ es.length := Nat.le_of_eq hes.1.symm
+          have hsub : es.length - es'.length = 0 := by omega
+          simp only [List.getElem_append_right hle, hsub, List.getElem_cons_zero]
+          exact DefEq.proj k₁ hr
+      exact recFieldTypeAux hr l hR₁ hR₂ hRest happ h₁ h₂
+
+/-- `recFieldType?` respects definitional equality. -/
+theorem recFieldType? {r r' R R' A A' : Term} {w w' : Level} {l : Name}
+    (hr : S.DefEq r r') (hR₁ : R.IsRecTy w) (hR₂ : R'.IsRecTy w') (hR : S.DefEq R R')
+    (h₁ : Term.recFieldType? r l R = some A) (h₂ : Term.recFieldType? r' l R' = some A') :
+    S.DefEq A A' :=
+  recFieldTypeAux hr l hR₁ hR₂ hR ⟨rfl, fun _ hi ↦ absurd hi (Nat.not_lt_zero _)⟩ h₁ h₂
+
+/-- A record type has a record head former (`recEmpty` or `recCons`). -/
+theorem head?_isRecTy {R : Term} {w : Level} (h : R.IsRecTy w) :
+    ∃ hd, head? R = some hd ∧ (hd = .recEmpty ∨ ∃ l, hd = .recCons l) := by
+  cases h with
+  | empty _ => exact ⟨.recEmpty, rfl, Or.inl rfl⟩
+  | cons l _ _ _ _ => exact ⟨.recCons l, rfl, Or.inr ⟨l, rfl⟩⟩
+
+/-- A record type is not definitionally equal to a term with a non-record head former without
+rules. -/
+theorem isRecTy_ne_former {R T : Term} {w : Level} {hd : Head} (hR : R.IsRecTy w)
+    (hT : head? T = some hd) (h1 : hd ≠ .recEmpty) (h2 : ∀ l, hd ≠ .recCons l)
+    (hno : ∀ c, hd = .const c → S.arity c = none) : ¬ S.DefEq R T := by
+  obtain ⟨hd₀, hhd₀, rfl | ⟨l, rfl⟩⟩ := head?_isRecTy hR
+  · exact ne_of_head_ne hhd₀ hT h1.symm nofun hno
+  · exact ne_of_head_ne hhd₀ hT (h2 l).symm nofun hno
+
 end DefEq
 
 end RuleSet

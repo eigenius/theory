@@ -33,8 +33,10 @@ open Term
 /-- The class system of the test case: `Person ⊏ Agent`, and `alice` of type `Person`. -/
 def people : KGDecl where
   entity := "Entity"
+  cls := "Class"
   join := "join"
   sing := "sing"
+  ref := "ref"
   jcase := "jcase"
   singE := "singE"
   classes := ["Person", "Agent"]
@@ -53,7 +55,7 @@ theorem people_fresh : ∀ c ∈ people.names, dataEnv.find? c = none := by
   intro c hc
   simp only [people, KGDecl.names, List.cons_append, List.mem_cons, List.mem_append,
     List.not_mem_nil, or_false, false_or] at hc
-  rcases hc with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> rfl
+  rcases hc with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> rfl
 
 theorem peopleEnv_wf : peopleEnv.WF :=
   .kg dataEnv_wf people_fresh people_wf

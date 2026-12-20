@@ -101,6 +101,29 @@ theorem entCode_mem {W : ZFSet.{u}} (hW : IsGrothendieck W) : entCode k ∈ W :=
 theorem classCode_mem {W : ZFSet.{u}} (hW : IsGrothendieck W) {C : Name} : classCode k C ∈ W :=
   hW.mem_of_subset (entCode_mem hW) classCode_subset_entCode
 
+/-- The code of `Class`: the set of the codes of the declared classes of `k`. -/
+def classTypeCode (k : KGDecl) : ZFSet.{u} :=
+  listSet (k.classes.map (classCode k))
+
+theorem classCode_mem_classTypeCode {C : Name} (hC : C ∈ k.classes) :
+    classCode.{u} k C ∈ classTypeCode k :=
+  mem_listSet.2 (List.mem_map_of_mem hC)
+
+theorem classTypeCode_mem {W : ZFSet.{u}} (hW : IsGrothendieck W) : classTypeCode k ∈ W :=
+  listSet_mem hW fun x hx ↦ by
+    obtain ⟨C, -, rfl⟩ := List.mem_map.1 hx
+    exact classCode_mem hW
+
+theorem classTypeCode_subset_mem {W : ZFSet.{u}} (hW : IsGrothendieck W) :
+    ∀ x, x ∈ classTypeCode.{u} k → x ∈ W := fun x hx ↦ by
+  obtain ⟨C, -, rfl⟩ := List.mem_map.1 (mem_listSet.1 hx)
+  exact classCode_mem hW
+
+theorem classTypeCode_elem_subset_entCode {x : ZFSet.{u}} (hx : x ∈ classTypeCode.{u} k) :
+    x ⊆ entCode k := by
+  obtain ⟨C, -, rfl⟩ := List.mem_map.1 (mem_listSet.1 hx)
+  exact classCode_subset_entCode
+
 /-- The code of the join former on the universe `W`: the code of `A, B ↦ A ∪ B`. -/
 noncomputable def joinCode (W : ZFSet.{u}) : ZFSet.{u} :=
   lam W fun A ↦ lam W fun B ↦ A ∪ B
@@ -108,6 +131,10 @@ noncomputable def joinCode (W : ZFSet.{u}) : ZFSet.{u} :=
 /-- The code of the singleton former on the universe `W`: the code of `A, a ↦ {a}`. -/
 noncomputable def singCode (W : ZFSet.{u}) : ZFSet.{u} :=
   lam W fun A ↦ lam A fun a ↦ {a}
+
+/-- The code of the refinement former on `W` and `V₀`: the code of `A, C ↦ A ∩ C`. -/
+noncomputable def refCode (W V₀ : ZFSet.{u}) : ZFSet.{u} :=
+  lam W fun A ↦ lam V₀ fun C ↦ A ∩ C
 
 theorem joinCode_mem {W : ZFSet.{u}} (hW : IsGrothendieck W) :
     joinCode W ∈ piD W fun _ ↦ piD W fun _ ↦ W :=
@@ -118,22 +145,29 @@ theorem singCode_mem {W : ZFSet.{u}} (hW : IsGrothendieck W) :
   mem_piD.2 ⟨_, rfl, fun _ hA ↦
     mem_piD.2 ⟨_, rfl, fun _ ha ↦ hW.singleton_mem (hW.mem_of_mem hA ha)⟩⟩
 
+theorem refCode_mem {W V₀ : ZFSet.{u}} (hW : IsGrothendieck W) :
+    refCode W V₀ ∈ piD W fun _ ↦ piD V₀ fun _ ↦ W :=
+  mem_piD.2 ⟨_, rfl, fun _ hA ↦
+    mem_piD.2 ⟨_, rfl, fun _ _ ↦ hW.mem_of_subset hA fun _ hx ↦ (ZFSet.mem_inter.1 hx).1⟩⟩
+
 /-! ### The valuation -/
 
 section Valuation
 
-/-- The valuation of an environment extended by a class system: `Entity`, the classes, and the
-resources denote their codes, the join and singleton formers at a level `n + 1` the codes of union
-and singleton on `V n`, and the constants of Rules `Join-E` and `Sing-E`, whose types are
-propositions, `∅`, at every valuation of the levels, and the other constants their values under
-`cv`. -/
+/-- The valuation of an environment extended by a class system: `Entity`, `Class`, the classes,
+and the resources denote their codes, the join, singleton, and refinement formers at a level
+`n + 1` denote the codes of union, singleton, and intersection on `V n`, and the constants of
+Rules `Join-E` and `Sing-E`, whose types are propositions, `∅`, at every valuation of the levels,
+and the other constants their values under `cv`. -/
 noncomputable def kgCv (V : Nat → ZFSet.{u}) (k : KGDecl) (cv : Name → (Nat → Nat) → ZFSet.{u})
     (c : Name) (lv : Nat → Nat) : ZFSet.{u} :=
   if c = k.entity then entCode k
+  else if c = k.cls then classTypeCode k
   else if c ∈ k.classes then classCode k c
   else if c ∈ k.resources then resCode k c
   else if c = k.join then joinCode (V (lv 0))
   else if c = k.sing then singCode (V (lv 0))
+  else if c = k.ref then refCode (V (lv 0)) (V 0)
   else if c = k.jcase ∨ c = k.singE then ∅
   else cv c lv
 
@@ -142,33 +176,45 @@ variable {V : Nat → ZFSet.{u}} {cv : Name → (Nat → Nat) → ZFSet.{u}} {lv
 theorem kgCv_entity : kgCv V k cv k.entity lv = entCode k := by
   simp [kgCv]
 
+theorem kgCv_cls (hk : k.WF) : kgCv V k cv k.cls lv = classTypeCode k := by
+  have hd := hk.distinct
+  simp [kgCv, hd.entity_cls.symm]
+
 theorem kgCv_class (hk : k.WF) {C : Name} (hC : C ∈ k.classes) :
     kgCv V k cv C lv = classCode k C := by
   have hne : C ≠ k.entity := fun h ↦ hk.entity_not_class (h ▸ hC)
-  simp [kgCv, hne, hC]
+  have hnc : C ≠ k.cls := fun h ↦ hk.distinct.cls_class (h ▸ hC)
+  simp [kgCv, hne, hnc, hC]
 
 theorem kgCv_res (hk : k.WF) {r : Name} (hr : r ∈ k.resources) :
     kgCv V k cv r lv = resCode k r := by
   have h₁ : r ≠ k.entity := fun h ↦ hk.entity_not_res (h ▸ hr)
-  simp [kgCv, h₁, hk.res_not_class hr, hr]
+  have h₂ : r ≠ k.cls := fun h ↦ hk.distinct.cls_res (h ▸ hr)
+  simp [kgCv, h₁, h₂, hk.res_not_class hr, hr]
 
 theorem kgCv_join (hk : k.WF) : kgCv V k cv k.join lv = joinCode (V (lv 0)) := by
   have hd := hk.distinct
-  simp [kgCv, hd.entity_join.symm, hd.join_class, hd.join_res]
+  simp [kgCv, hd.entity_join.symm, hd.cls_join.symm, hd.join_class, hd.join_res]
 
 theorem kgCv_sing (hk : k.WF) : kgCv V k cv k.sing lv = singCode (V (lv 0)) := by
   have hd := hk.distinct
-  simp [kgCv, hd.entity_sing.symm, hd.sing_class, hd.sing_res, hd.join_sing.symm]
+  simp [kgCv, hd.entity_sing.symm, hd.cls_sing.symm, hd.sing_class, hd.sing_res,
+    hd.join_sing.symm]
+
+theorem kgCv_ref (hk : k.WF) : kgCv V k cv k.ref lv = refCode (V (lv 0)) (V 0) := by
+  have hd := hk.distinct
+  simp [kgCv, hd.entity_ref.symm, hd.cls_ref.symm, hd.ref_class, hd.ref_res, hd.join_ref.symm,
+    hd.sing_ref.symm]
 
 theorem kgCv_jcase (hk : k.WF) : kgCv V k cv k.jcase lv = ∅ := by
   have hd := hk.distinct
-  simp [kgCv, hd.entity_jcase.symm, hd.jcase_class, hd.jcase_res, hd.join_jcase.symm,
-    hd.sing_jcase.symm]
+  simp [kgCv, hd.entity_jcase.symm, hd.cls_jcase.symm, hd.jcase_class, hd.jcase_res,
+    hd.join_jcase.symm, hd.sing_jcase.symm, hd.ref_jcase.symm]
 
 theorem kgCv_singE (hk : k.WF) : kgCv V k cv k.singE lv = ∅ := by
   have hd := hk.distinct
-  simp [kgCv, hd.entity_singE.symm, hd.singE_class, hd.singE_res, hd.join_singE.symm,
-    hd.sing_singE.symm]
+  simp [kgCv, hd.entity_singE.symm, hd.cls_singE.symm, hd.singE_class, hd.singE_res,
+    hd.join_singE.symm, hd.sing_singE.symm, hd.ref_singE.symm]
 
 /-- The valuation of the extension agrees with `cv` on the constants of `E`. -/
 theorem kgCv_agree {E : Env} (hfresh : ∀ c ∈ (Decl.kg k).names, E.find? c = none)
@@ -177,14 +223,16 @@ theorem kgCv_agree {E : Env} (hfresh : ∀ c ∈ (Decl.kg k).names, E.find? c = 
   intro c x hx
   have hc : c ∉ k.names := fun hc ↦ by simp [Env.type?, hfresh c hc] at hx
   have h₁ : c ≠ k.entity := fun h ↦ hc (h ▸ k.entity_mem_names)
-  have h₂ : c ∉ k.classes := fun h ↦ hc (KGDecl.mem_names_of_class h)
-  have h₃ : c ∉ k.resources := fun h ↦ hc (KGDecl.mem_names_of_res h)
-  have h₄ : c ≠ k.join := fun h ↦ hc (by simp [h, KGDecl.names])
-  have h₅ : c ≠ k.sing := fun h ↦ hc (by simp [h, KGDecl.names])
-  have h₆ : c ≠ k.jcase := fun h ↦ hc (by simp [h, KGDecl.names])
-  have h₇ : c ≠ k.singE := fun h ↦ hc (by simp [h, KGDecl.names])
+  have h₂ : c ≠ k.cls := fun h ↦ hc (h ▸ k.cls_mem_names)
+  have h₃ : c ∉ k.classes := fun h ↦ hc (KGDecl.mem_names_of_class h)
+  have h₄ : c ∉ k.resources := fun h ↦ hc (KGDecl.mem_names_of_res h)
+  have h₅ : c ≠ k.join := fun h ↦ hc (by simp [h, KGDecl.names])
+  have h₆ : c ≠ k.sing := fun h ↦ hc (by simp [h, KGDecl.names])
+  have h₇ : c ≠ k.ref := fun h ↦ hc (h ▸ k.ref_mem_names)
+  have h₈ : c ≠ k.jcase := fun h ↦ hc (by simp [h, KGDecl.names])
+  have h₉ : c ≠ k.singE := fun h ↦ hc (by simp [h, KGDecl.names])
   funext lv
-  simp [kgCv, h₁, h₂, h₃, h₄, h₅, h₆, h₇]
+  simp [kgCv, h₁, h₂, h₃, h₄, h₅, h₆, h₇, h₈, h₉]
 
 end Valuation
 
@@ -269,6 +317,31 @@ theorem singType_mem (hJ' : SortJoin E' E'.rules 1 true) (cv : Name → (Nat →
     hnP₀⟩
   simp only [SModel.piV, ite_eq_right hnP₀, ite_eq_right hnP₁]
   exact singCode_mem (hV _)
+
+/-- The code of the refinement former lies in the interpretation of its type, which is not a
+proposition. -/
+theorem refType_mem (cv : Name → (Nat → Nat) → ZFSet.{u}) (lv : Nat → Nat)
+    (ρ : Nat → ZFSet.{u}) :
+    ∃ w, (𝕄).interp E' E'.rules 1 true cv lv [] KGDecl.refType ρ = some w ∧
+      refCode (V (lv 0)) (V 0) ∈ (𝕄).El w ∧ ¬ KIsProp E' E'.rules 1 true lv [] KGDecl.refType := by
+  have hS' : E'.rules.Stable := Env.rules_stable E'
+  have hL' : E'.rules.LevelCompat := Env.rules_levelCompat E'
+  have hl' : (Level.succ (.param 0)).WF 1 := Nat.zero_lt_one
+  obtain ⟨_, _, h₀, -, -⟩ := KGDecl.refType_ktype (E := E') (S := E'.rules) (k1 := true)
+  unfold KGDecl.refType at h₀ ⊢
+  obtain ⟨hA₀, ⟨_, _, h₁, -, -⟩, -⟩ := Inf.pi_inv h₀
+  have hΓ₁ := KWfCtx.cons .nil hA₀
+  have hnP₁ : ¬ KIsProp E' E'.rules 1 true lv [sort (.succ (.param 0))]
+      (pi (sort (.succ .zero)) (sort (.succ (.param 0)))) := by
+    rw [KIsProp.pi_iff hE' hK' hS' hL' hΓ₁ h₁]
+    exact KIsProp.not_sort hE' hK' hS' hL' (.cons hΓ₁ (Inf.pi_inv h₁).1) hl'
+  have hnP₀ : ¬ KIsProp E' E'.rules 1 true lv []
+      (pi (sort (.succ (.param 0))) (pi (sort (.succ .zero)) (sort (.succ (.param 0))))) := by
+    rw [KIsProp.pi_iff hE' hK' hS' hL' .nil h₀]
+    exact hnP₁
+  refine ⟨_, SModel.interp_pi_of rfl fun _ _ ↦ SModel.interp_pi_of rfl fun _ _ ↦ rfl, ?_, hnP₀⟩
+  simp only [SModel.piV, ite_eq_right hnP₀, ite_eq_right hnP₁]
+  exact refCode_mem (hV _)
 
 /-- `∅` lies in the interpretation of the type of Rule `Join-E`, a proposition, where the join
 former denotes the code of the union: at two types, a motive into `Prop` on their join, an element
@@ -467,7 +540,7 @@ noncomputable def EnvData.kg {E : Env} (D : EnvData V hV hVV E) (hW : (E ++ [Dec
         Env.KGLe.append hE' hK' (hKC.sortJoin hW) hcv (fun _ ↦ congrFun (hcv _ _ hc) _)
         (hK₀ _ _ _ hc) (D.const_mem hc lv ρ)
     · simp only [Decl.typeOf?] at hx
-      split_ifs at hx with h₁ h₂ h₃ h₄ h₅ h₆
+      split_ifs at hx with h₁ h₂ h₃ h₄ h₅ h₆ h₇ h₈
       · -- `Entity` and the classes, elements of `Set`
         cases hx
         refine ⟨(𝕄).sortVal 1, rfl, ?_, fun hp ↦ absurd hp (KIsProp.not_sort hE' hK'
@@ -478,9 +551,17 @@ noncomputable def EnvData.kg {E : Env} (D : EnvData V hV hVV E) (hW : (E ++ [Dec
           exact entCode_mem (hV 0)
         · rw [kgCv_class hk hC]
           exact classCode_mem (hV 0)
+      · -- `Class`, an element of `Sort 2` (`Type₁`)
+        cases hx
+        subst h₂
+        refine ⟨(𝕄).sortVal 2, rfl, ?_, fun hp ↦ absurd hp (KIsProp.not_sort hE' hK'
+          (Env.rules_stable _) (Env.rules_levelCompat _) .nil trivial)⟩
+        change kgCv V k D.cv k.cls lv ∈ V 1
+        rw [kgCv_cls hk]
+        exact classTypeCode_mem (hV 1)
       · -- a resource, an element of its type
         cases hx
-        have hτ := Env.type?_kg_class hfresh (hk.resType c h₂)
+        have hτ := Env.type?_kg_class hfresh (hk.resType c h₃)
         refine ⟨kgCv V k D.cv (k.resType c) (ModelStructure.levelsVal lv []), ?_, ?_, fun hp ↦
           absurd hp (KIsProp.not_const_set hE' hK' (Env.rules_stable _)
             (Env.rules_levelCompat _) .nil hτ)⟩
@@ -488,28 +569,33 @@ noncomputable def EnvData.kg {E : Env} (D : EnvData V hV hVV E) (hW : (E ++ [Dec
           exact SModel.ifProof_neg (KIsProof.not_of_type hE' hK' (Env.rules_stable _)
             (Env.rules_levelCompat _) (hKC.sortJoin hW _) .nil (KType.const_set hτ))
         · change kgCv V k D.cv c lv ∈ kgCv V k D.cv (k.resType c) _
-          rw [kgCv_res hk h₂, kgCv_class hk (hk.resType c h₂)]
-          exact resCode_mem_classCode h₂ .refl
+          rw [kgCv_res hk h₃, kgCv_class hk (hk.resType c h₃)]
+          exact resCode_mem_classCode h₃ .refl
       · -- the join former, the code of the union
         cases hx
-        subst h₃
+        subst h₄
         obtain ⟨w, hw, hmem, hnP⟩ := joinType_mem hE' hK' (kgCv V k D.cv) lv ρ
         exact ⟨w, hw, by rw [kgCv_join hk]; exact hmem, fun hP ↦ absurd hP hnP⟩
       · -- the singleton former, the code of the singleton
         cases hx
-        subst h₄
+        subst h₅
         obtain ⟨w, hw, hmem, hnP⟩ :=
           singType_mem hE' hK' (hKC.sortJoin hW 1) (kgCv V k D.cv) lv ρ
         exact ⟨w, hw, by rw [kgCv_sing hk]; exact hmem, fun hP ↦ absurd hP hnP⟩
+      · -- the refinement former, the code of intersection
+        cases hx
+        subst h₆
+        obtain ⟨w, hw, hmem, hnP⟩ := refType_mem hE' hK' (kgCv V k D.cv) lv ρ
+        exact ⟨w, hw, by rw [kgCv_ref hk]; exact hmem, fun hP ↦ absurd hP hnP⟩
       · -- the constant of Rule `Join-E`, a proof
         cases hx
-        subst h₅
+        subst h₇
         rw [kgCv_jcase hk]
         exact jcaseType_mem hE' hK' (hKC.sortJoin hW 1) (Env.kgJoin_append hfresh hk)
           (fun _ ↦ kgCv_join hk) lv ρ
       · -- the constant of Rule `Sing-E`, a proof
         cases hx
-        subst h₆
+        subst h₈
         rw [kgCv_singE hk]
         exact singEType_mem hE' hK' (hKC.sortJoin hW 1) (Env.kgSing_append hfresh hk)
           (fun _ ↦ kgCv_sing hk) lv ρ
@@ -598,6 +684,64 @@ noncomputable def EnvData.kg {E : Env} (D : EnvData V hV hVV E) (hW : (E ++ [Dec
       exact D.kg_sing hs₀ lv hA ha
     · rw [kgCv_sing hk]
       exact ⟨_, _, app_lam _ _ _ hA, app_lam _ _ _ ha, Set.ext fun _ ↦ ZFSet.mem_singleton⟩
+  kg_cls_sub_set {cls} hc lv := by
+    obtain ⟨-, hfresh⟩ := hW.init
+    have hk := hW.kg_inv
+    obtain ⟨k₀, h₁, hk₀, rfl, -⟩ := hc
+    rcases Env.find?_kg_append h₁ with h₁ | ⟨-, -, rfl⟩
+    · have hc₀ : E.KGCls E.rules k₀.cls := ⟨k₀, h₁, hk₀, rfl, Env.arity_kg h₁⟩
+      rw [← kgCv_agree (V := V) hfresh D.cv _ _ hc₀.type?]
+      exact D.kg_cls_sub_set hc₀ lv
+    · rw [kgCv_cls hk]
+      exact classTypeCode_subset_mem (hV 0)
+  kg_cls_mem {C cls} hc lv := by
+    obtain ⟨-, hfresh⟩ := hW.init
+    have hk := hW.kg_inv
+    have hcv := kgCv_agree (V := V) hfresh D.cv
+    obtain ⟨k₀, h₁, h₂, hk₀, hC, rfl, -, -⟩ := hc
+    rcases Env.find?_kg_append h₁ with h₁ | ⟨-, -, rfl⟩ <;>
+      rcases Env.find?_kg_append h₂ with h₂ | ⟨-, -, h₂⟩
+    · have hc₀ : E.KGClassCls E.rules C k₀.cls :=
+        ⟨k₀, h₁, h₂, hk₀, hC, rfl, Env.arity_kg h₁, Env.arity_kg h₂⟩
+      rw [← hcv _ _ hc₀.type?_class, ← hcv _ _ hc₀.kgCls.type?]
+      exact D.kg_cls_mem hc₀ lv
+    · subst k₀
+      rw [hfresh C (KGDecl.mem_names_of_class hC)] at h₁
+      cases h₁
+    · rw [hfresh k₀.cls k₀.cls_mem_names] at h₂
+      cases h₂
+    · rw [kgCv_class hk hC, kgCv_cls hk]
+      exact classCode_mem_classTypeCode hC
+  kg_cls_ent {cls e} hc lv X hX := by
+    obtain ⟨-, hfresh⟩ := hW.init
+    have hk := hW.kg_inv
+    have hcv := kgCv_agree (V := V) hfresh D.cv
+    obtain ⟨k₀, h₁, h₂, hk₀, rfl, rfl, -, -⟩ := hc
+    rcases Env.find?_kg_append h₁ with h₁ | ⟨-, -, rfl⟩ <;>
+      rcases Env.find?_kg_append h₂ with h₂ | ⟨-, -, h₂⟩
+    · have hc₀ : E.KGClassEnt E.rules k₀.cls k₀.entity :=
+        ⟨k₀, h₁, h₂, hk₀, rfl, rfl, Env.arity_kg h₁, Env.arity_kg h₂⟩
+      rw [← hcv _ _ hc₀.kgCls.type?] at hX
+      rw [← hcv _ _ hc₀.type?_entity]
+      exact D.kg_cls_ent hc₀ lv hX
+    · subst k₀
+      rw [hfresh k.cls k.cls_mem_names] at h₁
+      cases h₁
+    · rw [hfresh k₀.entity k₀.entity_mem_names] at h₂
+      cases h₂
+    · rw [kgCv_cls hk] at hX
+      rw [kgCv_entity]
+      exact classTypeCode_elem_subset_entCode hX
+  kg_ref {r} hr lv A C hA hC := by
+    obtain ⟨-, hfresh⟩ := hW.init
+    have hk := hW.kg_inv
+    obtain ⟨k₀, h₁, hk₀, rfl, -⟩ := hr
+    rcases Env.find?_kg_append h₁ with h₁ | ⟨-, -, rfl⟩
+    · have hr₀ : E.KGRef E.rules k₀.ref := ⟨k₀, h₁, hk₀, rfl, Env.arity_kg h₁⟩
+      rw [← kgCv_agree (V := V) hfresh D.cv _ _ hr₀.type?]
+      exact D.kg_ref hr₀ lv hA hC
+    · rw [kgCv_ref hk]
+      exact ⟨_, _, app_lam _ _ _ hA, app_lam _ _ _ hC, Set.ext fun _ ↦ ZFSet.mem_inter⟩
 
 end SSet
 

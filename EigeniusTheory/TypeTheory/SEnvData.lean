@@ -224,15 +224,19 @@ theorem Env.KChecked.ktyped {E : Env} (h : E.KChecked) (hW : E.WF) : E.KTyped E.
     rcases Env.type?_append_singleton hc with hc | ⟨-, -, hx⟩
     · exact (ih hW₀ _ _ _ hc).env_weakening
     · simp only [Decl.typeOf?] at hx
-      split_ifs at hx with h₁ h₂
+      split_ifs at hx with h₁ h₂ h₃
       · cases hx
         exact KType.sort trivial
       · cases hx
-        exact KType.const_set (Env.type?_kg_class hfresh (hk.resType c' h₂))
+        exact KType.sort trivial
+      · cases hx
+        exact KType.const_set (Env.type?_kg_class hfresh (hk.resType c' h₃))
       · cases hx
         exact KGDecl.joinType_ktype
       · cases hx
         exact KGDecl.singType_ktype
+      · cases hx
+        exact KGDecl.refType_ktype
       · cases hx
         exact KGDecl.jcaseType_ktype rfl (Env.kgJoin_append hfresh hk)
       · cases hx
@@ -433,6 +437,16 @@ structure EnvData (E : Env) where
   kg_sing : ∀ {s : Name}, E.KGSing E.rules s → ∀ (lv : Nat → Nat) {A a : ZFSet.{u}},
     A ∈ (𝕄).El ((𝕄).sortVal (lv 0 + 1)) → a ∈ (𝕄).El A →
     ∃ F X, (𝕄).app (cv s lv) A = some F ∧ (𝕄).app F a = some X ∧ (𝕄).El X = {a}
+  kg_cls_sub_set : ∀ {cls : Name}, E.KGCls E.rules cls → ∀ lv,
+    (𝕄).El (cv cls lv) ⊆ (𝕄).El ((𝕄).sortVal 1)
+  kg_cls_mem : ∀ {C cls : Name}, E.KGClassCls E.rules C cls → ∀ lv,
+    cv C lv ∈ (𝕄).El (cv cls lv)
+  kg_cls_ent : ∀ {cls e : Name}, E.KGClassEnt E.rules cls e → ∀ lv {X : ZFSet.{u}},
+    X ∈ (𝕄).El (cv cls lv) → (𝕄).El X ⊆ (𝕄).El (cv e lv)
+  kg_ref : ∀ {r : Name}, E.KGRef E.rules r → ∀ (lv : Nat → Nat) {A C : ZFSet.{u}},
+    A ∈ (𝕄).El ((𝕄).sortVal (lv 0 + 1)) → C ∈ (𝕄).El ((𝕄).sortVal 1) →
+    ∃ F X, (𝕄).app (cv r lv) A = some F ∧ (𝕄).app F C = some X ∧
+      (𝕄).El X = (𝕄).El A ∩ (𝕄).El C
 
 variable {V hV hVV}
 
@@ -472,6 +486,10 @@ noncomputable def EnvData.model {E : Env} (D : EnvData V hV hVV E) (hW : E.WF)
   kg_anc := D.kg_anc
   kg_join := D.kg_join
   kg_sing := D.kg_sing
+  kg_cls_sub_set := D.kg_cls_sub_set
+  kg_cls_mem := D.kg_cls_mem
+  kg_cls_ent := D.kg_cls_ent
+  kg_ref := D.kg_ref
 
 @[simp] theorem EnvData.model_cv {E : Env} (D : EnvData V hV hVV E) (hW : E.WF)
     (hKC : E.KChecked) (U : Nat) : (D.model hW hKC U).cv = D.cv := rfl
@@ -527,6 +545,10 @@ noncomputable def EnvData.nil : EnvData V hV hVV [] where
   kg_anc hc := absurd hc.choose_spec.1 (by simp [Env.find?])
   kg_join hj := absurd hj.choose_spec.1 (by simp [Env.find?])
   kg_sing hs := absurd hs.choose_spec.1 (by simp [Env.find?])
+  kg_cls_sub_set hc := absurd hc.choose_spec.1 (by simp [Env.find?])
+  kg_cls_mem hc := absurd hc.choose_spec.1 (by simp [Env.find?])
+  kg_cls_ent hc := absurd hc.choose_spec.1 (by simp [Env.find?])
+  kg_ref hr := absurd hr.choose_spec.1 (by simp [Env.find?])
 
 /-- A valuation that agrees with `cv` except at the fresh constant `c` agrees with it on the
 constants of `E`. -/
@@ -591,6 +613,50 @@ theorem kgSing_extend {E E' : Env} {cv cv' : Name → (Nat → Nat) → ZFSet.{u
   rw [← hcv _ _ hs₀.type?]
   exact h hs₀ lv hA ha
 
+theorem kgClsSubSet_extend {E E' : Env} {cv cv' : Name → (Nat → Nat) → ZFSet.{u}}
+    (hG : E'.KGLe E E.rules) (hcv : ∀ c x, E.type? c = some x → cv c = cv' c)
+    (h : ∀ {cls : Name}, E.KGCls E.rules cls → ∀ lv,
+      (𝕄).El (cv cls lv) ⊆ (𝕄).El ((𝕄).sortVal 1))
+    {cls : Name} (hc : E'.KGCls E'.rules cls) (lv : Nat → Nat) :
+    (𝕄).El (cv' cls lv) ⊆ (𝕄).El ((𝕄).sortVal 1) := by
+  have hc₀ := hc.mono hG
+  rw [← hcv _ _ hc₀.type?]
+  exact h hc₀ lv
+
+theorem kgClsMem_extend {E E' : Env} {cv cv' : Name → (Nat → Nat) → ZFSet.{u}}
+    (hG : E'.KGLe E E.rules) (hcv : ∀ c x, E.type? c = some x → cv c = cv' c)
+    (h : ∀ {C cls : Name}, E.KGClassCls E.rules C cls → ∀ lv, cv C lv ∈ (𝕄).El (cv cls lv))
+    {C cls : Name} (hc : E'.KGClassCls E'.rules C cls) (lv : Nat → Nat) :
+    cv' C lv ∈ (𝕄).El (cv' cls lv) := by
+  have hc₀ := hc.mono hG
+  rw [← hcv _ _ hc₀.type?_class, ← hcv _ _ hc₀.kgCls.type?]
+  exact h hc₀ lv
+
+theorem kgClsEnt_extend {E E' : Env} {cv cv' : Name → (Nat → Nat) → ZFSet.{u}}
+    (hG : E'.KGLe E E.rules) (hcv : ∀ c x, E.type? c = some x → cv c = cv' c)
+    (h : ∀ {cls e : Name}, E.KGClassEnt E.rules cls e → ∀ lv {X : ZFSet.{u}},
+      X ∈ (𝕄).El (cv cls lv) → (𝕄).El X ⊆ (𝕄).El (cv e lv))
+    {cls e : Name} (hc : E'.KGClassEnt E'.rules cls e) (lv : Nat → Nat) {X : ZFSet.{u}}
+    (hX : X ∈ (𝕄).El (cv' cls lv)) : (𝕄).El X ⊆ (𝕄).El (cv' e lv) := by
+  have hc₀ := hc.mono hG
+  rw [← hcv _ _ hc₀.kgCls.type?] at hX
+  rw [← hcv _ _ hc₀.type?_entity]
+  exact h hc₀ lv hX
+
+theorem kgRef_extend {E E' : Env} {cv cv' : Name → (Nat → Nat) → ZFSet.{u}}
+    (hG : E'.KGLe E E.rules) (hcv : ∀ c x, E.type? c = some x → cv c = cv' c)
+    (h : ∀ {r : Name}, E.KGRef E.rules r → ∀ (lv : Nat → Nat) {A C : ZFSet.{u}},
+      A ∈ (𝕄).El ((𝕄).sortVal (lv 0 + 1)) → C ∈ (𝕄).El ((𝕄).sortVal 1) →
+      ∃ F X, (𝕄).app (cv r lv) A = some F ∧ (𝕄).app F C = some X ∧
+        (𝕄).El X = (𝕄).El A ∩ (𝕄).El C)
+    {r : Name} (hr : E'.KGRef E'.rules r) (lv : Nat → Nat) {A C : ZFSet.{u}}
+    (hA : A ∈ (𝕄).El ((𝕄).sortVal (lv 0 + 1))) (hC : C ∈ (𝕄).El ((𝕄).sortVal 1)) :
+    ∃ F X, (𝕄).app (cv' r lv) A = some F ∧ (𝕄).app F C = some X ∧
+      (𝕄).El X = (𝕄).El A ∩ (𝕄).El C := by
+  have hr₀ := hr.mono hG
+  rw [← hcv _ _ hr₀.type?]
+  exact h hr₀ lv hA hC
+
 /-- The model of an environment extended by an axiom whose type has, at every valuation of its
 levels, an element `val lv` in the model of the environment before it. -/
 noncomputable def EnvData.ax {E : Env} {c : Name} {n : Nat} {A : Term} (D : EnvData V hV hVV E)
@@ -651,6 +717,14 @@ noncomputable def EnvData.ax {E : Env} {c : Name} {n : Nat} {A : Term} (D : EnvD
     (cv_agree_of_fresh (hW.init.2 c (by simp [Decl.names])) D.cv val) D.kg_join
   kg_sing := kgSing_extend (Env.kgLe_init fun _ h ↦ by cases h)
     (cv_agree_of_fresh (hW.init.2 c (by simp [Decl.names])) D.cv val) D.kg_sing
+  kg_cls_sub_set := kgClsSubSet_extend (Env.kgLe_init fun _ h ↦ by cases h)
+    (cv_agree_of_fresh (hW.init.2 c (by simp [Decl.names])) D.cv val) D.kg_cls_sub_set
+  kg_cls_mem := kgClsMem_extend (Env.kgLe_init fun _ h ↦ by cases h)
+    (cv_agree_of_fresh (hW.init.2 c (by simp [Decl.names])) D.cv val) D.kg_cls_mem
+  kg_cls_ent := kgClsEnt_extend (Env.kgLe_init fun _ h ↦ by cases h)
+    (cv_agree_of_fresh (hW.init.2 c (by simp [Decl.names])) D.cv val) D.kg_cls_ent
+  kg_ref := kgRef_extend (Env.kgLe_init fun _ h ↦ by cases h)
+    (cv_agree_of_fresh (hW.init.2 c (by simp [Decl.names])) D.cv val) D.kg_ref
 
 /-- The model of an environment extended by a definition: the constant denotes the value of its
 body in the model of the environment before it, which lies in its type by validity. -/
@@ -750,6 +824,14 @@ noncomputable def EnvData.defn {E : Env} {c : Name} {n : Nat} {A t : Term} {tr :
     (cv_agree_of_fresh (hW.init.2 c (by simp [Decl.names])) D.cv _) D.kg_join
   kg_sing := kgSing_extend (Env.kgLe_init fun _ h ↦ by cases h)
     (cv_agree_of_fresh (hW.init.2 c (by simp [Decl.names])) D.cv _) D.kg_sing
+  kg_cls_sub_set := kgClsSubSet_extend (Env.kgLe_init fun _ h ↦ by cases h)
+    (cv_agree_of_fresh (hW.init.2 c (by simp [Decl.names])) D.cv _) D.kg_cls_sub_set
+  kg_cls_mem := kgClsMem_extend (Env.kgLe_init fun _ h ↦ by cases h)
+    (cv_agree_of_fresh (hW.init.2 c (by simp [Decl.names])) D.cv _) D.kg_cls_mem
+  kg_cls_ent := kgClsEnt_extend (Env.kgLe_init fun _ h ↦ by cases h)
+    (cv_agree_of_fresh (hW.init.2 c (by simp [Decl.names])) D.cv _) D.kg_cls_ent
+  kg_ref := kgRef_extend (Env.kgLe_init fun _ h ↦ by cases h)
+    (cv_agree_of_fresh (hW.init.2 c (by simp [Decl.names])) D.cv _) D.kg_ref
 
 end SSet
 

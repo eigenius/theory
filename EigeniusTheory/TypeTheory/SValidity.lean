@@ -248,6 +248,20 @@ structure SEnvModel (E : Env) (U : Nat) (k1 : Bool) (M : SModel.{u}) where
   kg_sing : ∀ {s : Name}, E.KGSing E.rules s → ∀ (lv : Nat → Nat) {A a : M.Val},
     A ∈ M.El (M.sortVal (lv 0 + 1)) → a ∈ M.El A →
     ∃ F X, M.app (cv s lv) A = some F ∧ M.app F a = some X ∧ M.El X = {a}
+  /-- `def:kg-class-type`: every element of `Class` is a type in `Set` (`sortVal 1`). -/
+  kg_cls_sub_set : ∀ {cls : Name}, E.KGCls E.rules cls → ∀ lv,
+    M.El (cv cls lv) ⊆ M.El (M.sortVal 1)
+  /-- `def:kg-class-type`: every declared class is an element of `Class`. -/
+  kg_cls_mem : ∀ {C cls : Name}, E.KGClassCls E.rules C cls → ∀ lv,
+    cv C lv ∈ M.El (cv cls lv)
+  /-- `def:kg-class-type`: every element of `Class` lies below `Entity`. -/
+  kg_cls_ent : ∀ {cls e : Name}, E.KGClassEnt E.rules cls e → ∀ lv {X : M.Val},
+    X ∈ M.El (cv cls lv) → M.El X ⊆ M.El (cv e lv)
+  /-- Rule `Ref-Sub` (Chapter 5): the refinement `ref A C` of a type `A` by a class `C` denotes
+  the intersection of their elements. -/
+  kg_ref : ∀ {r : Name}, E.KGRef E.rules r → ∀ (lv : Nat → Nat) {A C : M.Val},
+    A ∈ M.El (M.sortVal (lv 0 + 1)) → C ∈ M.El (M.sortVal 1) →
+    ∃ F X, M.app (cv r lv) A = some F ∧ M.app F C = some X ∧ M.El X = M.El A ∩ M.El C
 
 namespace SEnvModel
 

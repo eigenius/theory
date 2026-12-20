@@ -183,6 +183,23 @@ theorem type?_kg_entity {E : Env} {k : KGDecl} (hfresh : ∀ c ∈ k.names, E.fi
   rw [find?_append_singleton_new (d := .kg k) (hfresh _ hn) hn]
   simp [Decl.typeOf?]
 
+/-- `Class` of a class system with fresh names is declared at `Sort 2` (`Type₁`) in the extended
+environment. -/
+theorem type?_kg_cls {E : Env} {k : KGDecl} (hfresh : ∀ c ∈ k.names, E.find? c = none)
+    (hk : k.WF) : (E ++ [Decl.kg k]).type? k.cls = some (0, Term.sort (.succ (.succ .zero))) := by
+  have hn : k.cls ∈ k.names := by simp [KGDecl.names]
+  have hd := hk.distinct
+  unfold Env.type?
+  rw [find?_append_singleton_new (d := .kg k) (hfresh _ hn) hn]
+  simp [Decl.typeOf?, hd.entity_cls.symm, hd.cls_class]
+
+/-- `Class` of a class system with fresh names is in force in the extended environment. -/
+theorem kgCls_append {E : Env} {k : KGDecl} (hfresh : ∀ c ∈ k.names, E.find? c = none)
+    (hk : k.WF) : (E ++ [Decl.kg k]).KGCls (E ++ [Decl.kg k]).rules k.cls := by
+  have hn : k.cls ∈ k.names := by simp [KGDecl.names]
+  have hf := find?_append_singleton_new (d := .kg k) (hfresh _ hn) hn
+  exact ⟨k, hf, hk, rfl, Env.arity_kg hf⟩
+
 /-- The join of a class system with fresh names is in force in the extended environment. -/
 theorem kgJoin_append {E : Env} {k : KGDecl} (hfresh : ∀ c ∈ k.names, E.find? c = none)
     (hk : k.WF) : (E ++ [Decl.kg k]).KGJoin (E ++ [Decl.kg k]).rules k.join := by
@@ -198,6 +215,14 @@ theorem kgSing_append {E : Env} {k : KGDecl} (hfresh : ∀ c ∈ k.names, E.find
   have hf := find?_append_singleton_new (d := .kg k) (hfresh _ hn) hn
   exact ⟨k, hf, hk, rfl, Env.arity_kg hf⟩
 
+/-- The refinement former of a class system with fresh names is in force in the extended
+environment. -/
+theorem kgRef_append {E : Env} {k : KGDecl} (hfresh : ∀ c ∈ k.names, E.find? c = none)
+    (hk : k.WF) : (E ++ [Decl.kg k]).KGRef (E ++ [Decl.kg k]).rules k.ref := by
+  have hn : k.ref ∈ k.names := by simp [KGDecl.names]
+  have hf := find?_append_singleton_new (d := .kg k) (hfresh _ hn) hn
+  exact ⟨k, hf, hk, rfl, Env.arity_kg hf⟩
+
 /-- The eliminator of the joins of a class system with fresh names has the type of Rule
 `Join-E`. -/
 theorem type?_kg_jcase {E : Env} {k : KGDecl} (hfresh : ∀ c ∈ k.names, E.find? c = none)
@@ -206,8 +231,8 @@ theorem type?_kg_jcase {E : Env} {k : KGDecl} (hfresh : ∀ c ∈ k.names, E.fin
   have hd := hk.distinct
   unfold Env.type?
   rw [find?_append_singleton_new (d := .kg k) (hfresh _ hn) hn]
-  simp [Decl.typeOf?, hd.entity_jcase.symm, hd.jcase_class, hd.jcase_res, hd.join_jcase.symm,
-    hd.sing_jcase.symm]
+  simp [Decl.typeOf?, hd.entity_jcase.symm, hd.jcase_class, hd.cls_jcase.symm, hd.jcase_res,
+    hd.join_jcase.symm, hd.sing_jcase.symm, hd.ref_jcase.symm]
 
 /-- The eliminator of the singletons of a class system with fresh names has the type of Rule
 `Sing-E`. -/
@@ -217,8 +242,8 @@ theorem type?_kg_singE {E : Env} {k : KGDecl} (hfresh : ∀ c ∈ k.names, E.fin
   have hd := hk.distinct
   unfold Env.type?
   rw [find?_append_singleton_new (d := .kg k) (hfresh _ hn) hn]
-  simp [Decl.typeOf?, hd.entity_singE.symm, hd.singE_class, hd.singE_res, hd.join_singE.symm,
-    hd.sing_singE.symm, hd.jcase_singE.symm]
+  simp [Decl.typeOf?, hd.entity_singE.symm, hd.singE_class, hd.cls_singE.symm, hd.singE_res,
+    hd.join_singE.symm, hd.sing_singE.symm, hd.ref_singE.symm, hd.jcase_singE.symm]
 
 theorem body?_append_singleton {E : Env} {d : Decl} {c : Name} {t : Term}
     (h : (E ++ [d]).body? c = some t) :

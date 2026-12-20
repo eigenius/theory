@@ -341,6 +341,17 @@ theorem KGDecl.singType_typed : ∃ ℓ, HasType E S 1 [] KGDecl.singType (Term.
       (sort (.succ (.param 0))) (sort (.succ (.succ (.param 0)))) := .sort (.ext hv) hl
   exact ⟨_, .piF h₀ (.piF hv h₂)⟩
 
+/-- The type of the refinement former is a type. -/
+theorem KGDecl.refType_typed : ∃ ℓ, HasType E S 1 [] KGDecl.refType (Term.sort ℓ) := by
+  have hl : (Level.param 0).WF 1 := Nat.zero_lt_one
+  have h₀ : HasType E S 1 [] (sort (.succ (.param 0))) (sort (.succ (.succ (.param 0)))) :=
+    .sort .empty hl
+  have h₁ : HasType E S 1 [sort (.succ (.param 0))] (sort (.succ .zero))
+      (sort (.succ (.succ .zero))) := .sort (.ext h₀) trivial
+  have h₂ : HasType E S 1 [sort (.succ .zero), sort (.succ (.param 0))]
+      (sort (.succ (.param 0))) (sort (.succ (.succ (.param 0)))) := .sort (.ext h₁) hl
+  exact ⟨_, .piF h₀ (.piF h₁ h₂)⟩
+
 /-- The type of Rule `Sing-E` is a type, by Rule `Sing-I` at the element. -/
 theorem KGDecl.singEType_typed {k : KGDecl} (hs : E.KGSing S k.sing) :
     ∃ ℓ, HasType E S 1 [] k.singEType (Term.sort ℓ) := by
@@ -508,15 +519,19 @@ theorem Env.WF.typedDecls {E : Env} (h : E.WF) : E.TypedDecls E.rules := by
     · obtain ⟨ℓ, h⟩ := ih _ _ _ hc
       exact ⟨ℓ, h.env_weakening⟩
     · simp only [Decl.typeOf?] at hx
-      split_ifs at hx with h₁ h₂
+      split_ifs at hx with h₁ h₂ h₃
       · cases hx
         exact ⟨_, .sort .empty trivial⟩
       · cases hx
-        exact ⟨_, HasType.const_set .empty (Env.type?_kg_class hfresh (hk.resType c' h₂))⟩
+        exact ⟨_, .sort .empty trivial⟩
+      · cases hx
+        exact ⟨_, HasType.const_set .empty (Env.type?_kg_class hfresh (hk.resType c' h₃))⟩
       · cases hx
         exact KGDecl.joinType_typed
       · cases hx
         exact KGDecl.singType_typed
+      · cases hx
+        exact KGDecl.refType_typed
       · cases hx
         exact KGDecl.jcaseType_typed (Env.kgJoin_append hfresh hk)
       · cases hx

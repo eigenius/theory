@@ -563,6 +563,662 @@ theorem eq_mkRecVal_of_rvalFields? {t : Term} {fs : List (Name × Term)}
   | nil => rfl
   | cons p fs ih => simp [mkRecTy, recLabels, ih]
 
+/-! ### Variable renamings -/
+
+/-- A renaming pushed under a binder. -/
+def upR (ξ : Nat → Nat) : Nat → Nat
+  | 0 => 0
+  | i + 1 => ξ i + 1
+
+/-- The renaming of the free variables of a term. -/
+def rename (ξ : Nat → Nat) : Term → Term
+  | bvar i => bvar (ξ i)
+  | sort ℓ => sort ℓ
+  | const c ls => const c ls
+  | pi A B => pi (A.rename ξ) (B.rename (upR ξ))
+  | lam A b => lam (A.rename ξ) (b.rename (upR ξ))
+  | app f a => app (f.rename ξ) (a.rename ξ)
+  | sigma A B => sigma (A.rename ξ) (B.rename (upR ξ))
+  | pair a b => pair (a.rename ξ) (b.rename ξ)
+  | fst p => fst (p.rename ξ)
+  | snd p => snd (p.rename ξ)
+  | ident A a b => ident (A.rename ξ) (a.rename ξ) (b.rename ξ)
+  | refl a => refl (a.rename ξ)
+  | jelim a C d b p => jelim (a.rename ξ) (C.rename ξ) (d.rename ξ) (b.rename ξ) (p.rename ξ)
+  | ann a A => ann (a.rename ξ) (A.rename ξ)
+  | recEmpty w => recEmpty w
+  | recCons l A R => recCons l (A.rename ξ) (R.rename (upR ξ))
+  | rvalEmpty => rvalEmpty
+  | rvalCons l a r => rvalCons l (a.rename ξ) (r.rename ξ)
+  | proj r l => proj (r.rename ξ) l
+
+theorem upR_comp (ξ ζ : Nat → Nat) : upR ξ ∘ upR ζ = upR (ξ ∘ ζ) := by
+  funext i; cases i <;> rfl
+
+theorem rename_rename (t : Term) :
+    ∀ (ξ ζ : Nat → Nat), (t.rename ζ).rename ξ = t.rename (ξ ∘ ζ) := by
+  induction t with
+  | bvar | sort | const => intro _ _; rfl
+  | _ => intro ξ ζ; simp only [rename, upR_comp, *]
+
+theorem upR_id : upR id = id := by
+  funext i; cases i <;> rfl
+
+theorem rename_id (t : Term) : t.rename id = t := by
+  induction t with
+  | bvar | sort | const => rfl
+  | _ => simp only [rename, upR_id, *]
+
+theorem upR_ext {ξ ζ : Nat → Nat} (h : ∀ i, ξ i = ζ i) : ∀ i, upR ξ i = upR ζ i
+  | 0 => rfl
+  | i + 1 => congrArg Nat.succ (h i)
+
+theorem rename_ext (t : Term) {ξ ζ : Nat → Nat} (h : ∀ i, ξ i = ζ i) :
+    t.rename ξ = t.rename ζ :=
+  congrArg (fun f ↦ t.rename f) (funext h)
+
+theorem upR_liftVar (n k : Nat) : upR (fun i ↦ liftVar n i k) = fun i ↦ liftVar n i (k + 1) := by
+  funext i; cases i <;> simp [upR]
+
+theorem liftN_eq_rename (n : Nat) (t : Term) :
+    ∀ k : Nat, t.liftN n k = t.rename fun i ↦ liftVar n i k := by
+  induction t with
+  | bvar | sort | const => intro _; rfl
+  | _ => intro k; simp only [liftN, rename, upR_liftVar, *]
+
+theorem lift_eq_rename (t : Term) : t.lift = t.rename Nat.succ := by
+  rw [lift, liftN_eq_rename]
+  congr 1
+  funext i
+  simp [liftVar, Nat.add_comm]
+
+theorem rename_instL (t : Term) (ls : List Level) :
+    ∀ ξ : Nat → Nat, (t.instL ls).rename ξ = (t.rename ξ).instL ls := by
+  induction t with
+  | bvar | sort | const => intro _; rfl
+  | _ => intro ξ; simp only [instL, rename, *]
+
+theorem LevelWF.rename {U : Nat} {t : Term} : ∀ {ξ : Nat → Nat},
+    t.LevelWF U → (t.rename ξ).LevelWF U := by
+  induction t with
+  | bvar | sort | const | recEmpty | rvalEmpty => intro _ h; exact h
+  | pi _ _ ih1 ih2 | lam _ _ ih1 ih2 | app _ _ ih1 ih2 | sigma _ _ ih1 ih2
+  | pair _ _ ih1 ih2 | ann _ _ ih1 ih2 | recCons _ _ _ ih1 ih2 | rvalCons _ _ _ ih1 ih2 =>
+    intro _ h; exact ⟨ih1 h.1, ih2 h.2⟩
+  | fst _ ih | snd _ ih | refl _ ih | proj _ _ ih => intro _ h; exact ih h
+  | ident _ _ _ ih1 ih2 ih3 => intro _ h; exact ⟨ih1 h.1, ih2 h.2.1, ih3 h.2.2⟩
+  | jelim _ _ _ _ _ ih0 ih1 ih2 ih3 ih4 =>
+    intro _ h; exact ⟨ih0 h.1, ih1 h.2.1, ih2 h.2.2.1, ih3 h.2.2.2.1, ih4 h.2.2.2.2⟩
+
+theorem ClosedN.rename {t : Term} : ∀ {k m : Nat} {ξ : Nat → Nat},
+    t.ClosedN k → (∀ i < k, ξ i < m) → (t.rename ξ).ClosedN m := by
+  induction t with
+  | bvar i => intro k m ξ h hξ; exact hξ i h
+  | sort _ | const _ _ | recEmpty _ | rvalEmpty => intro _ _ _ _ _; trivial
+  | pi _ _ ih1 ih2 | lam _ _ ih1 ih2 | sigma _ _ ih1 ih2 | recCons _ _ _ ih1 ih2 =>
+    intro k m ξ h hξ
+    refine ⟨ih1 h.1 hξ, ih2 h.2 fun i hi ↦ ?_⟩
+    cases i with
+    | zero => exact Nat.zero_lt_succ _
+    | succ i => exact Nat.succ_lt_succ (hξ i (Nat.lt_of_succ_lt_succ hi))
+  | app _ _ ih1 ih2 | pair _ _ ih1 ih2 | ann _ _ ih1 ih2 | rvalCons _ _ _ ih1 ih2 =>
+    intro k m ξ h hξ; exact ⟨ih1 h.1 hξ, ih2 h.2 hξ⟩
+  | fst _ ih | snd _ ih | refl _ ih | proj _ _ ih => intro k m ξ h hξ; exact ih h hξ
+  | ident _ _ _ ih1 ih2 ih3 => intro k m ξ h hξ; exact ⟨ih1 h.1 hξ, ih2 h.2.1 hξ, ih3 h.2.2 hξ⟩
+  | jelim _ _ _ _ _ ih0 ih1 ih2 ih3 ih4 =>
+    intro k m ξ h hξ
+    exact ⟨ih0 h.1 hξ, ih1 h.2.1 hξ, ih2 h.2.2.1 hξ, ih3 h.2.2.2.1 hξ, ih4 h.2.2.2.2 hξ⟩
+
+theorem ClosedN.rename_eq {t : Term} : ∀ {k : Nat} {ξ ζ : Nat → Nat},
+    t.ClosedN k → (∀ i < k, ξ i = ζ i) → t.rename ξ = t.rename ζ := by
+  induction t with
+  | bvar i => intro k ξ ζ h hξ; exact congrArg bvar (hξ i h)
+  | sort _ | const _ _ | recEmpty _ | rvalEmpty => intro _ _ _ _ _; rfl
+  | pi _ _ ih1 ih2 | lam _ _ ih1 ih2 | sigma _ _ ih1 ih2 | recCons _ _ _ ih1 ih2 =>
+    intro k ξ ζ h hξ
+    have h2 : ∀ i < k + 1, upR ξ i = upR ζ i := fun i hi ↦ by
+      cases i with
+      | zero => rfl
+      | succ i => exact congrArg Nat.succ (hξ i (Nat.lt_of_succ_lt_succ hi))
+    simp only [Term.rename, ih1 h.1 hξ, ih2 h.2 h2]
+  | app _ _ ih1 ih2 | pair _ _ ih1 ih2 | ann _ _ ih1 ih2 | rvalCons _ _ _ ih1 ih2 =>
+    intro k ξ ζ h hξ; simp only [Term.rename, ih1 h.1 hξ, ih2 h.2 hξ]
+  | fst _ ih | snd _ ih | refl _ ih | proj _ _ ih =>
+    intro k ξ ζ h hξ; simp only [Term.rename, ih h hξ]
+  | ident _ _ _ ih1 ih2 ih3 =>
+    intro k ξ ζ h hξ; simp only [Term.rename, ih1 h.1 hξ, ih2 h.2.1 hξ, ih3 h.2.2 hξ]
+  | jelim _ _ _ _ _ ih0 ih1 ih2 ih3 ih4 =>
+    intro k ξ ζ h hξ
+    simp only [Term.rename, ih0 h.1 hξ, ih1 h.2.1 hξ, ih2 h.2.2.1 hξ, ih3 h.2.2.2.1 hξ,
+      ih4 h.2.2.2.2 hξ]
+
+theorem Closed.rename_eq {t : Term} (h : t.Closed) (ξ : Nat → Nat) : t.rename ξ = t := by
+  calc t.rename ξ = t.rename id := ClosedN.rename_eq h fun _ hi ↦ absurd hi (Nat.not_lt_zero _)
+    _ = t := rename_id t
+
+/-- A renaming pushed under `d` binders. -/
+def upRN : Nat → (Nat → Nat) → Nat → Nat
+  | 0, ξ => ξ
+  | d + 1, ξ => upR (upRN d ξ)
+
+theorem upRN_apply (ξ : Nat → Nat) : ∀ (d v : Nat),
+    upRN d ξ v = if v < d then v else ξ (v - d) + d
+  | 0, _ => by simp [upRN]
+  | d + 1, 0 => by simp [upRN, upR]
+  | d + 1, v + 1 => by
+    simp only [upRN, upR, upRN_apply ξ d v]
+    have hsub : v + 1 - (d + 1) = v - d := by omega
+    rw [hsub]
+    split_ifs with h1 h2 <;> omega
+
+/-! ### Record telescope predicates and renamings -/
+
+/-- `R` is a record type telescope at level `w` with distinct field labels. -/
+inductive IsRecTy : Term → Level → Prop
+  | empty (w : Level) : IsRecTy (recEmpty w) w
+  | cons (l : Name) (A R : Term) {w : Level} :
+      IsRecTy R w → l ∉ R.recLabels → IsRecTy (recCons l A R) w
+
+@[simp] theorem recLabels_liftN (t : Term) (n k : Nat) : (t.liftN n k).recLabels = t.recLabels := by
+  induction t generalizing k with
+  | recCons l A R _ ihR => simp only [liftN, recLabels, ihR]
+  | _ => rfl
+
+@[simp] theorem recLabels_instL (t : Term) (ls : List Level) :
+    (t.instL ls).recLabels = t.recLabels := by
+  induction t with
+  | recCons l A R _ ihR => simp only [instL, recLabels, ihR]
+  | _ => rfl
+
+@[simp] theorem recLabels_rename (t : Term) (ξ : Nat → Nat) :
+    (t.rename ξ).recLabels = t.recLabels := by
+  induction t generalizing ξ with
+  | recCons l A R _ ihR => simp only [rename, recLabels, ihR]
+  | _ => rfl
+
+theorem IsRecTy.recLabels_inst {R : Term} {w : Level} (h : IsRecTy R w) (a : Term) :
+    ∀ k, (R.inst a k).recLabels = R.recLabels := by
+  induction h with
+  | empty _ => intro _; rfl
+  | cons l A R _ _ ih => intro k; simp only [inst, recLabels, ih (k + 1)]
+
+theorem IsRecTy.liftN {R : Term} {w : Level} (h : IsRecTy R w) (n : Nat) :
+    ∀ k, IsRecTy (R.liftN n k) w := by
+  induction h with
+  | empty _ => intro _; exact .empty _
+  | cons l A R _ hmem ih =>
+    intro k
+    exact .cons l _ _ (ih (k + 1)) (by rwa [recLabels_liftN])
+
+theorem IsRecTy.inst {R : Term} {w : Level} (h : IsRecTy R w) (a : Term) :
+    ∀ k, IsRecTy (R.inst a k) w := by
+  induction h with
+  | empty _ => intro _; exact .empty _
+  | cons l A R hR hmem ih =>
+    intro k
+    exact .cons l _ _ (ih (k + 1)) (by rwa [hR.recLabels_inst])
+
+theorem IsRecTy.instL {R : Term} {w : Level} (h : IsRecTy R w) (ls : List Level) :
+    IsRecTy (R.instL ls) (w.inst ls) := by
+  induction h with
+  | empty _ => exact .empty _
+  | cons l A R _ hmem ih => exact .cons l _ _ ih (by rwa [recLabels_instL])
+
+theorem IsRecTy.rename {R : Term} {w : Level} (h : IsRecTy R w) :
+    ∀ ξ, IsRecTy (R.rename ξ) w := by
+  induction h with
+  | empty _ => intro _; exact .empty _
+  | cons l A R _ hmem ih =>
+    intro ξ
+    exact .cons l _ _ (ih (upR ξ)) (by rwa [recLabels_rename])
+
+theorem IsRecTy.nodup {R : Term} {w : Level} (h : IsRecTy R w) : R.recLabels.Nodup := by
+  induction h with
+  | empty _ => exact List.nodup_nil
+  | cons _ _ _ _ hmem ih => exact List.nodup_cons.2 ⟨hmem, ih⟩
+
+theorem IsRecTy.mkRecTy_iff {w : Level} :
+    ∀ {fs : List (Name × Term)}, IsRecTy (mkRecTy w fs) w ↔ (fs.map Prod.fst).Nodup
+  | [] => ⟨fun _ ↦ List.nodup_nil, fun _ ↦ .empty w⟩
+  | (l, A) :: fs => by
+    constructor
+    · intro h
+      cases h with
+      | cons _ _ _ hR hmem =>
+        rw [recLabels_mkRecTy] at hmem
+        exact List.nodup_cons.2 ⟨hmem, (IsRecTy.mkRecTy_iff).1 hR⟩
+    · intro h
+      obtain ⟨hmem, hnd⟩ := List.nodup_cons.1 h
+      exact .cons l A _ ((IsRecTy.mkRecTy_iff).2 hnd) (by rwa [recLabels_mkRecTy])
+
+theorem IsRecTy.exists_mkRecTy {R : Term} {w : Level} (h : IsRecTy R w) :
+    ∃ fs, R = mkRecTy w fs ∧ (fs.map Prod.fst).Nodup := by
+  induction h with
+  | empty w => exact ⟨[], rfl, List.nodup_nil⟩
+  | cons l A R _ hmem ih =>
+    obtain ⟨fs, rfl, hnd⟩ := ih
+    rw [recLabels_mkRecTy] at hmem
+    exact ⟨(l, A) :: fs, rfl, List.nodup_cons.2 ⟨hmem, hnd⟩⟩
+
+theorem IsRecTy.unique_level {R : Term} {w w' : Level} (h₁ : IsRecTy R w) (h₂ : IsRecTy R w') :
+    w = w' := by
+  induction h₁ with
+  | empty _ => cases h₂; rfl
+  | cons _ _ _ _ _ ih => cases h₂ with | cons _ _ _ hR _ => exact ih hR
+
+/-- Simultaneous instantiation of a list of terms `[e₀, …, e_{n-1}]` from outermost (`n - 1`) to
+innermost (`0`). -/
+def instList : Term → List Term → Term
+  | t, [] => t
+  | t, e :: es => (t.inst e es.length).instList es
+
+/-- Helper for `recFieldType?`: accumulates earlier field projections `es` (outermost first). -/
+def recFieldTypeAux (r : Term) (l : Name) (es : List Term) : Term → Option Term
+  | recCons k A R =>
+    if k = l then some (A.instList es)
+    else recFieldTypeAux r l (es ++ [proj r k]) R
+  | _ => none
+
+/-- The field type of label `l` in record type `R` at target record `r`, with earlier fields
+substituted by their projections `proj r k` (Rule `Rec-E`). -/
+def recFieldType? (r : Term) (l : Name) (R : Term) : Option Term :=
+  recFieldTypeAux r l [] R
+
+theorem instList_liftN (t : Term) (n : Nat) : ∀ (es : List Term) (k : Nat),
+    (t.liftN n (k + es.length)).instList (es.map fun e ↦ e.liftN n k) =
+      (t.instList es).liftN n k := by
+  intro es
+  induction es generalizing t with
+  | nil => intro k; simp [instList]
+  | cons e es ih =>
+    intro k
+    simp only [List.map_cons, instList, List.length_map, List.length_cons]
+    have h1 : (t.liftN n (k + (es.length + 1))).inst (e.liftN n k) es.length =
+        (t.inst e es.length).liftN n (k + es.length) := by
+      simpa [Nat.add_assoc] using (liftN_instN_hi t e n k es.length).symm
+    rw [h1, ih]
+
+theorem instList_inst (t a : Term) : ∀ (es : List Term) (k : Nat),
+    (t.inst a (k + es.length)).instList (es.map fun e ↦ e.inst a k) =
+      (t.instList es).inst a k := by
+  intro es
+  induction es generalizing t with
+  | nil => intro k; simp [instList]
+  | cons e es ih =>
+    intro k
+    simp only [List.map_cons, instList, List.length_map, List.length_cons]
+    have h1 : (t.inst a (k + (es.length + 1))).inst (e.inst a k) es.length =
+        (t.inst e es.length).inst a (k + es.length) := by
+      simpa [Nat.add_assoc, Nat.add_comm 1 es.length] using (inst_inst_hi t e a es.length k).symm
+    rw [h1, ih]
+
+theorem instList_instL (t : Term) (ls : List Level) : ∀ (es : List Term),
+    (t.instL ls).instList (es.map fun e ↦ e.instL ls) = (t.instList es).instL ls := by
+  intro es
+  induction es generalizing t with
+  | nil => rfl
+  | cons e es ih =>
+    simp only [List.map_cons, instList, List.length_map, ← instL_instN, ih]
+
+theorem recFieldTypeAux_cons (r : Term) (l : Name) (e : Term) {R : Term} {w : Level}
+    (h : IsRecTy R w) : ∀ (es : List Term),
+      recFieldTypeAux r l (e :: es) R = recFieldTypeAux r l es (R.inst e es.length) := by
+  induction h with
+  | empty _ => intro _; rfl
+  | cons k A R _ _ ih =>
+    intro es
+    simp only [inst, recFieldTypeAux]
+    split_ifs with heq
+    · rfl
+    · simpa [List.cons_append, List.length_append] using ih (es ++ [proj r k])
+
+theorem recFieldType?_cons (r : Term) (l k : Name) (A R : Term) {w : Level} (h : IsRecTy R w) :
+    recFieldType? r l (recCons k A R) =
+      if k = l then some A else recFieldType? r l (R.inst (proj r k)) := by
+  simp only [recFieldType?, recFieldTypeAux]
+  split_ifs with heq
+  · rfl
+  · simpa using recFieldTypeAux_cons r l (proj r k) h []
+
+theorem recFieldTypeAux_liftN (r : Term) (l : Name) (n : Nat) :
+    ∀ (R : Term) (es : List Term) (k : Nat),
+      recFieldTypeAux (r.liftN n k) l (es.map fun e ↦ e.liftN n k) (R.liftN n (k + es.length)) =
+        (recFieldTypeAux r l es R).map fun A ↦ A.liftN n k
+  | recCons k₀ A R, es, k => by
+    simp only [liftN, recFieldTypeAux]
+    split_ifs with heq
+    · simp only [Option.map_some, instList_liftN]
+    · have h := recFieldTypeAux_liftN r l n R (es ++ [proj r k₀]) k
+      simpa [List.map_append, liftN, List.length_append, Nat.add_assoc] using h
+  | recEmpty _, _, _ | bvar _, _, _ | sort _, _, _ | const _ _, _, _ | pi _ _, _, _
+  | lam _ _, _, _ | app _ _, _, _ | sigma _ _, _, _ | pair _ _, _, _ | fst _, _, _
+  | snd _, _, _ | ident _ _ _, _, _ | refl _, _, _ | jelim _ _ _ _ _, _, _ | ann _ _, _, _
+  | rvalEmpty, _, _ | rvalCons _ _ _, _, _ | proj _ _, _, _ => rfl
+
+theorem recFieldType?_liftN (r : Term) (l : Name) (R : Term) (n k : Nat) :
+    recFieldType? (r.liftN n k) l (R.liftN n k) =
+      (recFieldType? r l R).map fun A ↦ A.liftN n k := by
+  simpa [recFieldType?] using recFieldTypeAux_liftN r l n R [] k
+
+theorem recFieldTypeAux_inst (r a : Term) (l : Name) {R : Term} {w : Level} (h : IsRecTy R w) :
+    ∀ (es : List Term) (k : Nat),
+      recFieldTypeAux (r.inst a k) l (es.map fun e ↦ e.inst a k) (R.inst a (k + es.length)) =
+        (recFieldTypeAux r l es R).map fun A ↦ A.inst a k := by
+  induction h with
+  | empty _ => intro _ _; rfl
+  | cons k₀ A R _ _ ih =>
+    intro es k
+    simp only [inst, recFieldTypeAux]
+    split_ifs with heq
+    · simp only [Option.map_some, instList_inst]
+    · have h := ih (es ++ [proj r k₀]) k
+      simpa [List.map_append, inst, List.length_append, Nat.add_assoc] using h
+
+theorem recFieldType?_inst (r a : Term) (l : Name) {R : Term} {w : Level} (h : IsRecTy R w)
+    (k : Nat) :
+    recFieldType? (r.inst a k) l (R.inst a k) =
+      (recFieldType? r l R).map fun A ↦ A.inst a k := by
+  simpa [recFieldType?] using recFieldTypeAux_inst r a l h [] k
+
+theorem recFieldTypeAux_instL (r : Term) (l : Name) (ls : List Level) :
+    ∀ (R : Term) (es : List Term),
+      recFieldTypeAux (r.instL ls) l (es.map fun e ↦ e.instL ls) (R.instL ls) =
+        (recFieldTypeAux r l es R).map fun A ↦ A.instL ls
+  | recCons k₀ A R, es => by
+    simp only [instL, recFieldTypeAux]
+    split_ifs with heq
+    · simp only [Option.map_some, instList_instL]
+    · simpa [List.map_append, instL] using recFieldTypeAux_instL r l ls R (es ++ [proj r k₀])
+  | recEmpty _, _ | bvar _, _ | sort _, _ | const _ _, _ | pi _ _, _ | lam _ _, _
+  | app _ _, _ | sigma _ _, _ | pair _ _, _ | fst _, _ | snd _, _ | ident _ _ _, _
+  | refl _, _ | jelim _ _ _ _ _, _ | ann _ _, _ | rvalEmpty, _ | rvalCons _ _ _, _
+  | proj _ _, _ => rfl
+
+theorem recFieldType?_instL (r : Term) (l : Name) (R : Term) (ls : List Level) :
+    recFieldType? (r.instL ls) l (R.instL ls) =
+      (recFieldType? r l R).map fun A ↦ A.instL ls := by
+  simpa [recFieldType?] using recFieldTypeAux_instL r l ls R []
+
+theorem recFieldTypeAux_isSome_iff (r : Term) (l : Name) :
+    ∀ (R : Term) (es : List Term), (recFieldTypeAux r l es R).isSome ↔ l ∈ R.recLabels
+  | recCons k₀ A R, es => by
+    simp only [recFieldTypeAux, recLabels, List.mem_cons]
+    split_ifs with heq
+    · subst heq; simp
+    · rw [recFieldTypeAux_isSome_iff r l R (es ++ [proj r k₀])]
+      exact ⟨Or.inr, fun h ↦ h.resolve_left (Ne.symm heq)⟩
+  | recEmpty _, _ | bvar _, _ | sort _, _ | const _ _, _ | pi _ _, _ | lam _ _, _
+  | app _ _, _ | sigma _ _, _ | pair _ _, _ | fst _, _ | snd _, _ | ident _ _ _, _
+  | refl _, _ | jelim _ _ _ _ _, _ | ann _ _, _ | rvalEmpty, _ | rvalCons _ _ _, _
+  | proj _ _, _ => by simp [recFieldTypeAux, recLabels]
+
+theorem recFieldType?_isSome_iff (r : Term) (l : Name) (R : Term) :
+    (recFieldType? r l R).isSome ↔ l ∈ R.recLabels :=
+  recFieldTypeAux_isSome_iff r l R []
+
+/-- The context telescope `tel(fs)` of a record field list (innermost field first, so `fs[0]` is
+at de Bruijn index `fs.length - 1` and `fs[fs.length - 1]` is at index `0`). -/
+def recTel : List (Name × Term) → List Term
+  | [] => []
+  | (_, A) :: fs => recTel fs ++ [A]
+
+@[simp] theorem recTel_nil : recTel [] = [] := rfl
+
+@[simp] theorem recTel_cons (l : Name) (A : Term) (fs : List (Name × Term)) :
+    recTel ((l, A) :: fs) = recTel fs ++ [A] := rfl
+
+@[simp] theorem recTel_length (fs : List (Name × Term)) : (recTel fs).length = fs.length := by
+  induction fs with
+  | nil => rfl
+  | cons _ fs ih => simp [recTel, ih]
+
+/-- Lift the field types of a record field list above `k` outer binders. -/
+def liftRec (n : Nat) : List (Name × Term) → Nat → List (Name × Term)
+  | [], _ => []
+  | (l, A) :: fs, k => (l, A.liftN n k) :: liftRec n fs (k + 1)
+
+/-- Substitute `a` into the field types of a record field list at index `k`. -/
+def instRec (a : Term) : List (Name × Term) → Nat → List (Name × Term)
+  | [], _ => []
+  | (l, A) :: fs, k => (l, A.inst a k) :: instRec a fs (k + 1)
+
+/-- Instantiate universe levels in the field types of a record field list. -/
+def instLRec (ls : List Level) : List (Name × Term) → List (Name × Term)
+  | [] => []
+  | (l, A) :: fs => (l, A.instL ls) :: instLRec ls fs
+
+@[simp] theorem liftRec_length (n : Nat) (fs : List (Name × Term)) (k : Nat) :
+    (liftRec n fs k).length = fs.length := by
+  induction fs generalizing k with
+  | nil => rfl
+  | cons _ fs ih => simp [liftRec, ih]
+
+@[simp] theorem instRec_length (a : Term) (fs : List (Name × Term)) (k : Nat) :
+    (instRec a fs k).length = fs.length := by
+  induction fs generalizing k with
+  | nil => rfl
+  | cons _ fs ih => simp [instRec, ih]
+
+@[simp] theorem instLRec_length (ls : List Level) (fs : List (Name × Term)) :
+    (instLRec ls fs).length = fs.length := by
+  induction fs with
+  | nil => rfl
+  | cons _ fs ih => simp [instLRec, ih]
+
+@[simp] theorem liftRec_labels (n : Nat) (fs : List (Name × Term)) (k : Nat) :
+    (liftRec n fs k).map Prod.fst = fs.map Prod.fst := by
+  induction fs generalizing k with
+  | nil => rfl
+  | cons _ fs ih => simp [liftRec, ih]
+
+@[simp] theorem instRec_labels (a : Term) (fs : List (Name × Term)) (k : Nat) :
+    (instRec a fs k).map Prod.fst = fs.map Prod.fst := by
+  induction fs generalizing k with
+  | nil => rfl
+  | cons _ fs ih => simp [instRec, ih]
+
+@[simp] theorem instLRec_labels (ls : List Level) (fs : List (Name × Term)) :
+    (instLRec ls fs).map Prod.fst = fs.map Prod.fst := by
+  induction fs with
+  | nil => rfl
+  | cons _ fs ih => simp [instLRec, ih]
+
+theorem liftN_mkRecTy (w : Level) (fs : List (Name × Term)) (n : Nat) :
+    ∀ k, (mkRecTy w fs).liftN n k = mkRecTy w (liftRec n fs k) := by
+  induction fs with
+  | nil => intro _; rfl
+  | cons p fs ih => intro k; simp only [mkRecTy, liftN, liftRec, ih]
+
+theorem inst_mkRecTy (w : Level) (fs : List (Name × Term)) (a : Term) :
+    ∀ k, (mkRecTy w fs).inst a k = mkRecTy w (instRec a fs k) := by
+  induction fs with
+  | nil => intro _; rfl
+  | cons p fs ih => intro k; simp only [mkRecTy, inst, instRec, ih]
+
+theorem instL_mkRecTy (w : Level) (fs : List (Name × Term)) (ls : List Level) :
+    (mkRecTy w fs).instL ls = mkRecTy (w.inst ls) (instLRec ls fs) := by
+  induction fs with
+  | nil => rfl
+  | cons p fs ih => simp only [mkRecTy, instL, instLRec, ih]
+
+theorem liftRec_getElem? (n : Nat) : ∀ (fs : List (Name × Term)) (k j : Nat),
+    (liftRec n fs k)[j]? = fs[j]?.map fun p ↦ (p.1, p.2.liftN n (k + j))
+  | [], _, _ => rfl
+  | (_, _) :: _, k, 0 => by simp [liftRec]
+  | (_, _) :: fs, k, j + 1 => by
+    simp only [liftRec, List.getElem?_cons_succ, liftRec_getElem? n fs (k + 1) j]
+    have h : k + 1 + j = k + (j + 1) := by omega
+    rw [h]
+
+theorem instRec_getElem? (a : Term) : ∀ (fs : List (Name × Term)) (k j : Nat),
+    (instRec a fs k)[j]? = fs[j]?.map fun p ↦ (p.1, p.2.inst a (k + j))
+  | [], _, _ => rfl
+  | (_, _) :: _, k, 0 => by simp [instRec]
+  | (_, _) :: fs, k, j + 1 => by
+    simp only [instRec, List.getElem?_cons_succ, instRec_getElem? a fs (k + 1) j]
+    have h : k + 1 + j = k + (j + 1) := by omega
+    rw [h]
+
+theorem instLRec_getElem? (ls : List Level) : ∀ (fs : List (Name × Term)) (j : Nat),
+    (instLRec ls fs)[j]? = fs[j]?.map fun p ↦ (p.1, p.2.instL ls)
+  | [], _ => rfl
+  | (_, _) :: _, 0 => by simp [instLRec]
+  | (_, _) :: fs, j + 1 => by
+    simp only [instLRec, List.getElem?_cons_succ, instLRec_getElem? ls fs j]
+
+/-- De Bruijn renaming embedding the `j` earlier fields of a supertype record (labels `ls'`)
+into the full telescope of a subtype record (labels `ls`), shifting outer variables by
+`ls.length - j`. -/
+def embedRen (ls ls' : List Name) (j : Nat) (v : Nat) : Nat :=
+  if v < j then
+    match ls'[j - 1 - v]? with
+    | some l =>
+      match ls.idxOf? l with
+      | some i => ls.length - 1 - i
+      | none => ls.length + v
+    | none => ls.length + v
+  else
+    ls.length + (v - j)
+
+theorem embedRen_ge {ls ls' : List Name} {j v : Nat} (hv : j ≤ v) :
+    embedRen ls ls' j v = ls.length + (v - j) := by
+  simp only [embedRen, Nat.not_lt.2 hv, ↓reduceIte]
+
+theorem embedRen_lt {ls ls' : List Name} {j v : Nat} (hv : v < j) {l : Name}
+    (hl : ls'[j - 1 - v]? = some l) {i : Nat} (hi : ls.idxOf? l = some i) :
+    embedRen ls ls' j v = ls.length - 1 - i := by
+  simp only [embedRen, hv, ↓reduceIte, hl, hi]
+
+theorem listIdxOf?_of_mem {α : Type} [BEq α] [LawfulBEq α] :
+    ∀ {ls : List α} {x : α}, x ∈ ls → ∃ i, ls.idxOf? x = some i ∧ i < ls.length ∧ ls[i]? = some x
+  | [], _, h => absurd h List.not_mem_nil
+  | y :: ls, x, h => by
+    by_cases hxy : y = x
+    · subst hxy
+      exact ⟨0, by simp [List.idxOf?, List.findIdx?_cons], Nat.zero_lt_succ _, rfl⟩
+    · have hmem : x ∈ ls := (List.mem_cons.1 h).resolve_left (Ne.symm hxy)
+      obtain ⟨i, hi, hlt, hget⟩ := listIdxOf?_of_mem hmem
+      refine ⟨i + 1, ?_, Nat.succ_lt_succ hlt, hget⟩
+      have hbeq : (y == x) = false := beq_false_of_ne hxy
+      simp only [List.idxOf?, List.findIdx?_cons, hbeq, Bool.false_eq_true, ↓reduceIte]
+      simpa [List.idxOf?] using congrArg (Option.map Nat.succ) hi
+
+theorem embedRen_lt_bound {ls ls' : List Name} {j v : Nat} (hv : v < j)
+    (hsub : ∀ k < j, ∃ l, ls'[k]? = some l ∧ l ∈ ls) :
+    embedRen ls ls' j v < ls.length := by
+  obtain ⟨l, hl, hmem⟩ := hsub (j - 1 - v) (by omega)
+  obtain ⟨i, hi, hlt, -⟩ := listIdxOf?_of_mem hmem
+  rw [embedRen_lt hv hl hi]
+  omega
+
+/-- Lifting a renamed supertype field type above `k` outer binders commutes with `embedRen`. -/
+theorem liftN_rename_embedRen {ls ls' : List Name} {j n k : Nat} (t : Term)
+    (hsub : ∀ m < j, ∃ l, ls'[m]? = some l ∧ l ∈ ls) :
+    (t.rename (embedRen ls ls' j)).liftN n (k + ls.length) =
+      (t.liftN n (k + j)).rename (embedRen ls ls' j) := by
+  rw [liftN_eq_rename, liftN_eq_rename, rename_rename, rename_rename]
+  apply rename_ext
+  intro v
+  simp only [Function.comp_apply, liftVar]
+  by_cases hv : v < j
+  · have h1 : embedRen ls ls' j v < ls.length := embedRen_lt_bound hv hsub
+    have h2 : embedRen ls ls' j v < k + ls.length := by omega
+    have h3 : v < k + j := by omega
+    rw [ite_eq_left h2, ite_eq_left h3]
+  · have hge : j ≤ v := Nat.not_lt.1 hv
+    rw [embedRen_ge hge]
+    by_cases hkj : v < k + j
+    · have hkl : ls.length + (v - j) < k + ls.length := by omega
+      rw [ite_eq_left hkl, ite_eq_left hkj, embedRen_ge hge]
+    · have hkl : ¬ (ls.length + (v - j) < k + ls.length) := by omega
+      have hge' : j ≤ n + v := by omega
+      rw [ite_eq_right hkl, ite_eq_right hkj, embedRen_ge hge']
+      omega
+
+/-- Substituting an outer term into a renamed supertype field type commutes with `embedRen`. -/
+theorem inst_rename_embedRen {ls ls' : List Name} {j : Nat}
+    (hsub : ∀ m < j, ∃ l, ls'[m]? = some l ∧ l ∈ ls) (t a : Term) :
+    ∀ k, (t.rename (embedRen ls ls' j)).inst a (k + ls.length) =
+      (t.inst a (k + j)).rename (embedRen ls ls' j) := by
+  suffices gen : ∀ (t : Term) (d k : Nat),
+      (t.rename (upRN d (embedRen ls ls' j))).inst a (k + ls.length + d) =
+        (t.inst a (k + j + d)).rename (upRN d (embedRen ls ls' j)) by
+    intro k
+    exact gen t 0 k
+  intro t
+  induction t with
+  | bvar v =>
+    intro d k
+    simp only [rename, inst]
+    rw [upRN_apply]
+    by_cases hvd : v < d
+    · rw [ite_eq_left hvd]
+      simp only [instVar]
+      have h1 : v < k + ls.length + d := by omega
+      have h2 : v < k + j + d := by omega
+      rw [ite_eq_left h1, ite_eq_left h2, rename, upRN_apply, ite_eq_left hvd]
+    · rw [ite_eq_right hvd]
+      by_cases hvj : v - d < j
+      · have hlt := embedRen_lt_bound hvj hsub
+        have h1 : embedRen ls ls' j (v - d) + d < k + ls.length + d := by omega
+        have h2 : v < k + j + d := by omega
+        simp only [instVar]
+        rw [ite_eq_left h1, ite_eq_left h2, rename, upRN_apply, ite_eq_right hvd]
+      · have hge : j ≤ v - d := Nat.not_lt.1 hvj
+        rw [embedRen_ge hge]
+        simp only [instVar]
+        split_ifs with h1 h2 h3 h4 h5 h6
+        all_goals try omega
+        · rw [rename, upRN_apply, ite_eq_right hvd, embedRen_ge hge]
+        · rw [liftN_eq_rename, liftN_eq_rename, rename_rename]
+          apply rename_ext
+          intro u
+          simp only [Function.comp_apply, liftVar, Nat.not_lt_zero, ↓reduceIte]
+          rw [upRN_apply]
+          have hu1 : ¬ (k + j + d + u < d) := by omega
+          have hu2 : j ≤ k + j + d + u - d := by omega
+          rw [ite_eq_right hu1, embedRen_ge hu2]
+          omega
+        · rw [rename, upRN_apply]
+          have hvd' : ¬ (v - 1 < d) := by omega
+          have hge' : j ≤ v - 1 - d := by omega
+          rw [ite_eq_right hvd', embedRen_ge hge']
+          congr 1
+          omega
+  | sort _ | const _ _ | recEmpty _ | rvalEmpty => intro _ _; rfl
+  | pi A B ihA ihB | lam A B ihA ihB | sigma A B ihA ihB | recCons _ A B ihA ihB =>
+    intro d k
+    simp only [rename, inst, ihA d k]
+    congr 1
+    simpa [upRN, Nat.add_assoc] using ihB (d + 1) k
+  | app f b ihf ihb | pair f b ihf ihb | ann f b ihf ihb | rvalCons _ f b ihf ihb =>
+    intro d k; simp only [rename, inst, ihf d k, ihb d k]
+  | fst p ih | snd p ih | refl p ih | proj p _ ih =>
+    intro d k; simp only [rename, inst, ih d k]
+  | ident A a b ihA iha ihb =>
+    intro d k; simp only [rename, inst, ihA d k, iha d k, ihb d k]
+  | jelim a C d' b p iha ihC ihd ihb ihp =>
+    intro d k; simp only [rename, inst, iha d k, ihC d k, ihd d k, ihb d k, ihp d k]
+
+theorem embedRen_comp {ls₁ ls₂ ls₃ : List Name} {k : Nat}
+    (h₂₁ : ∀ m < ls₂.length, ∃ l, ls₂[m]? = some l ∧ l ∈ ls₁)
+    (h₃₂ : ∀ m < k, ∃ l, ls₃[m]? = some l ∧ l ∈ ls₂) :
+    ∀ v, embedRen ls₁ ls₂ ls₂.length (embedRen ls₂ ls₃ k v) = embedRen ls₁ ls₃ k v := by
+  intro v
+  by_cases hv : v < k
+  · obtain ⟨l, hl₃, hmem₂⟩ := h₃₂ (k - 1 - v) (by omega)
+    obtain ⟨i₂, hi₂, hlt₂, hget₂⟩ := listIdxOf?_of_mem hmem₂
+    rw [embedRen_lt hv hl₃ hi₂]
+    obtain ⟨l', hl₂', hmem₁⟩ := h₂₁ i₂ hlt₂
+    rw [hget₂] at hl₂'
+    obtain rfl : l = l' := Option.some.inj hl₂'
+    obtain ⟨i₁, hi₁, -, -⟩ := listIdxOf?_of_mem hmem₁
+    have hsub : ls₂.length - 1 - (ls₂.length - 1 - i₂) = i₂ := by omega
+    rw [embedRen_lt (by omega) (by rw [hsub]; exact hget₂) hi₁, embedRen_lt hv hl₃ hi₁]
+  · have hge : k ≤ v := Nat.not_lt.1 hv
+    rw [embedRen_ge hge, embedRen_ge (by omega), embedRen_ge hge]
+    omega
+
 end Term
 
 end Eigenius

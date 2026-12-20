@@ -339,6 +339,14 @@ noncomputable def EnvData.ind : EnvData V hV hVV (E ++ [Decl.ind d]) where
     D.kg_join
   kg_sing := kgSing_extend (Env.kgLe_init fun _ h ↦ by cases h) (indCv_agree_E D hW hKC hω)
     D.kg_sing
+  kg_cls_sub_set := kgClsSubSet_extend (Env.kgLe_init fun _ h ↦ by cases h)
+    (indCv_agree_E D hW hKC hω) D.kg_cls_sub_set
+  kg_cls_mem := kgClsMem_extend (Env.kgLe_init fun _ h ↦ by cases h)
+    (indCv_agree_E D hW hKC hω) D.kg_cls_mem
+  kg_cls_ent := kgClsEnt_extend (Env.kgLe_init fun _ h ↦ by cases h)
+    (indCv_agree_E D hW hKC hω) D.kg_cls_ent
+  kg_ref := kgRef_extend (Env.kgLe_init fun _ h ↦ by cases h)
+    (indCv_agree_E D hW hKC hω) D.kg_ref
 
 end Step
 

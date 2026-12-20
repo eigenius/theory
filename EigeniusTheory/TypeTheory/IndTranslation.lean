@@ -146,15 +146,19 @@ theorem Env.AnnotatedBy.snoc_kg {E' E : Env} (h₀ : E'.AnnotatedBy E) {k : KGDe
     rcases Env.type?_append_singleton hc' with hc' | ⟨-, -, hx⟩
     · exact (h₀.ktyped _ _ _ hc').env_weakening
     · simp only [Decl.typeOf?] at hx
-      split_ifs at hx with h₁ h₂
+      split_ifs at hx with h₁ h₂ h₃
       · cases hx
         exact KType.sort trivial
       · cases hx
-        exact KType.const_set (Env.type?_kg_class hfresh' (hk.resType c' h₂))
+        exact KType.sort trivial
+      · cases hx
+        exact KType.const_set (Env.type?_kg_class hfresh' (hk.resType c' h₃))
       · cases hx
         exact KGDecl.joinType_ktype
       · cases hx
         exact KGDecl.singType_ktype
+      · cases hx
+        exact KGDecl.refType_ktype
       · cases hx
         exact KGDecl.jcaseType_ktype rfl (Env.kgJoin_append hfresh' hk)
       · cases hx
@@ -165,15 +169,19 @@ theorem Env.AnnotatedBy.snoc_kg {E' E : Env} (h₀ : E'.AnnotatedBy E) {k : KGDe
     · obtain ⟨ℓ', h'⟩ := h₀.typed _ _ _ hc'
       exact ⟨ℓ', h'.env_weakening⟩
     · simp only [Decl.typeOf?] at hx
-      split_ifs at hx with h₁ h₂
+      split_ifs at hx with h₁ h₂ h₃
       · cases hx
         exact ⟨_, .sort .empty trivial⟩
       · cases hx
-        exact ⟨_, HasType.const_set .empty (Env.type?_kg_class hfresh' (hk.resType c' h₂))⟩
+        exact ⟨_, .sort .empty trivial⟩
+      · cases hx
+        exact ⟨_, HasType.const_set .empty (Env.type?_kg_class hfresh' (hk.resType c' h₃))⟩
       · cases hx
         exact KGDecl.joinType_typed
       · cases hx
         exact KGDecl.singType_typed
+      · cases hx
+        exact KGDecl.refType_typed
       · cases hx
         exact KGDecl.jcaseType_typed (Env.kgJoin_append hfresh' hk)
       · cases hx

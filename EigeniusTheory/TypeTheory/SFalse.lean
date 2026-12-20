@@ -306,6 +306,26 @@ noncomputable def falseModel (U : Nat) : SEnvModel falseEnv U true (𝕄) where
     rw [falseEnv_find?] at hk
     split_ifs at hk
     cases hk
+  kg_cls_sub_set hc := by
+    obtain ⟨k, hk, -⟩ := hc
+    rw [falseEnv_find?] at hk
+    split_ifs at hk
+    cases hk
+  kg_cls_mem hc := by
+    obtain ⟨k, hk, -⟩ := hc
+    rw [falseEnv_find?] at hk
+    split_ifs at hk
+    cases hk
+  kg_cls_ent hc := by
+    obtain ⟨k, hk, -⟩ := hc
+    rw [falseEnv_find?] at hk
+    split_ifs at hk
+    cases hk
+  kg_ref hr := by
+    obtain ⟨k, hk, -⟩ := hr
+    rw [falseEnv_find?] at hk
+    split_ifs at hk
+    cases hk
 
 @[simp] theorem falseModel_cv (U : Nat) : (falseModel V B hV hVV U).cv = falseCv V B hV hVV := rfl
 

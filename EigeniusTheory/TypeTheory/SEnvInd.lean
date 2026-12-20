@@ -662,6 +662,14 @@ noncomputable def ctorData (hω : ZFSet.omega ∈ V 0) : EnvData V hV hVV (d.cto
     (famData D hW hKC hω).kg_join
   kg_sing := kgSing_extend Env.kgLe_of_append_ctorAxioms (ctorCv_agree_withFamily D hW hKC hω)
     (famData D hW hKC hω).kg_sing
+  kg_cls_sub_set := kgClsSubSet_extend Env.kgLe_of_append_ctorAxioms
+    (ctorCv_agree_withFamily D hW hKC hω) (famData D hW hKC hω).kg_cls_sub_set
+  kg_cls_mem := kgClsMem_extend Env.kgLe_of_append_ctorAxioms
+    (ctorCv_agree_withFamily D hW hKC hω) (famData D hW hKC hω).kg_cls_mem
+  kg_cls_ent := kgClsEnt_extend Env.kgLe_of_append_ctorAxioms
+    (ctorCv_agree_withFamily D hW hKC hω) (famData D hW hKC hω).kg_cls_ent
+  kg_ref := kgRef_extend Env.kgLe_of_append_ctorAxioms
+    (ctorCv_agree_withFamily D hW hKC hω) (famData D hW hKC hω).kg_ref
 
 theorem ctorData_cv (hω : ZFSet.omega ∈ V 0) :
     (ctorData D hW hKC hω).cv = ctorCv V hV hVV (d.withFamily E) d (famData D hW hKC hω).cv :=

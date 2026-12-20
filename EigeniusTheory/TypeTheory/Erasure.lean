@@ -136,6 +136,66 @@ theorem erase_instL (ls : List Level) : ∀ t : Term, (t.instL ls).erase = t.era
   | .rvalCons _ a r => by simp only [instL, erase, erase_instL ls a, erase_instL ls r]
   | .proj r _ => by simp only [instL, erase, erase_instL ls r]
 
+/-- Erasure commutes with renaming. -/
+theorem erase_rename : ∀ (t : Term) (ξ : Nat → Nat), (t.rename ξ).erase = t.erase.rename ξ
+  | .bvar _, _ | .sort _, _ | .const _ _, _ | .recEmpty _, _ | .rvalEmpty, _ => rfl
+  | .ann a _, ξ => erase_rename a ξ
+  | .pi A B, ξ => by simp only [rename, erase, erase_rename A ξ, erase_rename B (upR ξ)]
+  | .lam A b, ξ => by simp only [rename, erase, erase_rename A ξ, erase_rename b (upR ξ)]
+  | .app f a, ξ => by simp only [rename, erase, erase_rename f ξ, erase_rename a ξ]
+  | .sigma A B, ξ => by simp only [rename, erase, erase_rename A ξ, erase_rename B (upR ξ)]
+  | .pair a b, ξ => by simp only [rename, erase, erase_rename a ξ, erase_rename b ξ]
+  | .fst p, ξ => by simp only [rename, erase, erase_rename p ξ]
+  | .snd p, ξ => by simp only [rename, erase, erase_rename p ξ]
+  | .ident A a b, ξ => by
+    simp only [rename, erase, erase_rename A ξ, erase_rename a ξ, erase_rename b ξ]
+  | .refl a, ξ => by simp only [rename, erase, erase_rename a ξ]
+  | .jelim x C d b p, ξ => by
+    simp only [rename, erase, erase_rename x ξ, erase_rename C ξ, erase_rename d ξ,
+      erase_rename b ξ, erase_rename p ξ]
+  | .recCons _ A R, ξ => by simp only [rename, erase, erase_rename A ξ, erase_rename R (upR ξ)]
+  | .rvalCons _ a r, ξ => by simp only [rename, erase, erase_rename a ξ, erase_rename r ξ]
+  | .proj r _, ξ => by simp only [rename, erase, erase_rename r ξ]
+
+theorem erase_instList (t : Term) : ∀ (es : List Term),
+    (t.instList es).erase = t.erase.instList (es.map erase)
+  | [] => rfl
+  | e :: es => by
+    simp only [List.map_cons, instList, List.length_map, erase_instList, erase_inst]
+
+theorem IsRecTy.recLabels_erase {R : Term} {w : Level} (h : IsRecTy R w) :
+    R.erase.recLabels = R.recLabels := by
+  induction h with
+  | empty _ => rfl
+  | cons _ _ _ _ _ ih => simp only [erase, recLabels, ih]
+
+theorem IsRecTy.erase {R : Term} {w : Level} (h : IsRecTy R w) : IsRecTy R.erase w := by
+  induction h with
+  | empty _ => exact .empty _
+  | cons l _ _ hR hmem ih => exact .cons l _ _ ih (by rwa [hR.recLabels_erase])
+
+theorem erase_mkRecTy (w : Level) : ∀ (fs : List (Name × Term)),
+    (mkRecTy w fs).erase = mkRecTy w (fs.map fun p ↦ (p.1, p.2.erase))
+  | [] => rfl
+  | (_, _) :: fs => by simp only [mkRecTy, List.map_cons, Term.erase, erase_mkRecTy w fs]
+
+theorem recFieldTypeAux_erase (r : Term) (l : Name) {R : Term} {w : Level} (h : IsRecTy R w) :
+    ∀ (es : List Term),
+      recFieldTypeAux r.erase l (es.map erase) R.erase =
+        (recFieldTypeAux r l es R).map erase := by
+  induction h with
+  | empty _ => intro _; rfl
+  | cons k A R _ _ ih =>
+    intro es
+    simp only [Term.erase, recFieldTypeAux]
+    split_ifs with heq
+    · simp only [Option.map_some, erase_instList]
+    · simpa [List.map_append, Term.erase] using ih (es ++ [proj r k])
+
+theorem recFieldType?_erase (r : Term) (l : Name) {R : Term} {w : Level} (h : IsRecTy R w) :
+    recFieldType? r.erase l R.erase = (recFieldType? r l R).map erase :=
+  recFieldTypeAux_erase r l h []
+
 /-! ### Outermost annotations -/
 
 /-- The term without its outermost annotations: `((a : A) : A')` is read as `a`. The

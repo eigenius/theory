@@ -976,6 +976,18 @@ theorem KGDecl.singType_ktype : KType E S 1 k1 [] KGDecl.singType := by
     (hU _) (RuleSet.DefEq.refl _) hl') (RuleSet.DefEq.refl _) (by decide), RuleSet.DefEq.refl _,
     by decide⟩
 
+/-- The type of the refinement former is a type of K₀ and K₁. -/
+theorem KGDecl.refType_ktype : KType E S 1 k1 [] KGDecl.refType := by
+  have hl : (Level.param 0).WF 1 := Nat.zero_lt_one
+  have hl' : (Level.succ (.param 0)).WF 1 := hl
+  have hU : ∀ Δ : Ctx, Inf E S 1 k1 Δ (sort (.succ (.param 0))) (sort (.succ (.succ (.param 0)))) :=
+    fun _ ↦ .sort hl
+  have hS : ∀ Δ : Ctx, Inf E S 1 k1 Δ (sort (.succ .zero)) (sort (.succ (.succ .zero))) :=
+    fun _ ↦ .sort trivial
+  exact ⟨_, _, .piF (hU _) (RuleSet.DefEq.refl _) hl' (.piF (hS _) (RuleSet.DefEq.refl _) trivial
+    (hU _) (RuleSet.DefEq.refl _) hl') (RuleSet.DefEq.refl _) (by decide), RuleSet.DefEq.refl _,
+    by decide⟩
+
 /-- The type of Rule `Sing-E` is a proposition of K₁, by Rule `Sing-I` at the element: it infers
 a universe that is `Prop` at every valuation. -/
 theorem KGDecl.singEType_inf (hS : S.Stable) (hL : S.LevelCompat) {k : KGDecl} (hk : k1 = true)
