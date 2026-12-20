@@ -140,6 +140,11 @@ theorem instL_params {n : Nat} : ∀ {t : Term}, t.LevelWF n → t.instL (Level.
     simp only [Term.instL, instL_params hx, instL_params hC, instL_params hd, instL_params hb,
       instL_params hq]
   | ann a A, ⟨ha, hA⟩ => by simp only [Term.instL, instL_params ha, instL_params hA]
+  | recEmpty _, h => by simp only [Term.instL, Level.inst_id h]
+  | recCons _ A R, ⟨hA, hR⟩ => by simp only [Term.instL, instL_params hA, instL_params hR]
+  | rvalEmpty, _ => rfl
+  | rvalCons _ a r, ⟨ha, hr⟩ => by simp only [Term.instL, instL_params ha, instL_params hr]
+  | proj r _, h => by simp only [Term.instL, instL_params (t := r) h]
 
 /-- Instantiation preserves well-formedness of levels. -/
 theorem LevelWF.inst {U : Nat} {a : Term} (ha : a.LevelWF U) : ∀ {e : Term}, e.LevelWF U →
@@ -166,6 +171,11 @@ theorem LevelWF.inst {U : Nat} {a : Term} (ha : a.LevelWF U) : ∀ {e : Term}, e
     ⟨LevelWF.inst ha hx k, LevelWF.inst ha hC k, LevelWF.inst ha hd k, LevelWF.inst ha hb k,
       LevelWF.inst ha hq k⟩
   | ann b A, ⟨hb, hA⟩, k => ⟨LevelWF.inst ha hb k, LevelWF.inst ha hA k⟩
+  | recEmpty _, h, _ => h
+  | recCons _ A R, ⟨hA, hR⟩, k => ⟨LevelWF.inst ha hA k, LevelWF.inst ha hR (k + 1)⟩
+  | rvalEmpty, _, _ => trivial
+  | rvalCons _ b r, ⟨hb, hr⟩, k => ⟨LevelWF.inst ha hb k, LevelWF.inst ha hr k⟩
+  | proj r _, h, k => LevelWF.inst ha (e := r) h k
 
 /-- Substituting the variables of a telescope, seen from under `L` binders, for the variables
 of a term closed under them lifts the term by `L` at the depth. -/

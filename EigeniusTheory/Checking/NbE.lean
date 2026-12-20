@@ -61,14 +61,20 @@ inductive Val where
   | fst (v : Val)
   | snd (v : Val)
   | jelim (a C d b v : Val)
+  | recEmpty (w : Level)
+  | recCons (l : Name) (A : Val) (R : Term) (ρ : Nat → Val)
+  | rvalEmpty
+  | rvalCons (l : Name) (a r : Val)
+  | proj (v : Val) (l : Name)
 
-/-- The eliminations of values: application to a value, the projections, and `J` with its base
-point, motive, method, and endpoint. -/
+/-- The eliminations of values: application to a value, the projections, `J`, and record
+projection. -/
 inductive Elim where
   | app (w : Val)
   | fst
   | snd
   | jelim (a C d b : Val)
+  | proj (l : Name)
 
 namespace Val
 
@@ -78,6 +84,7 @@ def elim : Val → Elim → Val
   | v, .fst => .fst v
   | v, .snd => .snd v
   | v, .jelim a C d b => .jelim a C d b v
+  | v, .proj l => .proj v l
 
 /-- The environment `ρ` extended by `w` at the variable `0`. -/
 def cons (w : Val) (ρ : Nat → Val) : Nat → Val
@@ -100,6 +107,11 @@ def lift : Val → Val
   | fst v => fst v.lift
   | snd v => snd v.lift
   | jelim a C d b v => jelim a.lift C.lift d.lift b.lift v.lift
+  | recEmpty w => recEmpty w
+  | recCons l A R ρ => recCons l A.lift R fun i ↦ (ρ i).lift
+  | rvalEmpty => rvalEmpty
+  | rvalCons l a r => rvalCons l a.lift r.lift
+  | proj v l => proj v.lift l
 
 /-- The term a value stands for (`⟦v⟧` in the proof of `thm:checking-nbe`): a closure is its body
 under the substitution of the terms of its environment. -/
@@ -117,6 +129,11 @@ def quote : Val → Term
   | fst v => .fst v.quote
   | snd v => .snd v.quote
   | jelim a C d b v => .jelim a.quote C.quote d.quote b.quote v.quote
+  | recEmpty w => .recEmpty w
+  | recCons l A R ρ => .recCons l A.quote (R.subst (up fun i ↦ (ρ i).quote))
+  | rvalEmpty => .rvalEmpty
+  | rvalCons l a r => .rvalCons l a.quote r.quote
+  | proj v l => .proj v.quote l
 
 /-- A constant applied to values. -/
 def mkApp (h : Val) : List Val → Val
@@ -124,7 +141,7 @@ def mkApp (h : Val) : List Val → Val
   | w :: ws => mkApp (.app h w) ws
 
 theorem quote_lift : ∀ v : Val, v.lift.quote = v.quote.lift
-  | sort _ | const _ _ => rfl
+  | sort _ | const _ _ | recEmpty _ | rvalEmpty => rfl
   | var i => by simp [lift, quote, liftN, liftVar, Nat.add_comm]
   | pi A B ρ => by
     simp only [lift, quote, quote_lift A, fun i ↦ quote_lift (ρ i)]
@@ -144,6 +161,11 @@ theorem quote_lift : ∀ v : Val, v.lift.quote = v.quote.lift
   | jelim a C d b v => by
     simp only [lift, quote, quote_lift a, quote_lift C, quote_lift d, quote_lift b,
       quote_lift v]; rfl
+  | recCons _ A R ρ => by
+    simp only [lift, quote, quote_lift A, fun i ↦ quote_lift (ρ i)]
+    exact congrArg _ (liftN_subst_up _ R).symm
+  | rvalCons _ a r => by simp only [lift, quote, quote_lift a, quote_lift r]; rfl
+  | proj v _ => by simp only [lift, quote, quote_lift v]; rfl
 
 theorem quote_mkApp (h : Val) : ∀ ws : List Val,
     (mkApp h ws).quote = Term.mkApp h.quote (ws.map quote)
@@ -183,6 +205,7 @@ def NonRedex (S : RuleSet) (v : Val) : Elim → Prop
   | .fst => ∀ a b, v ≠ .pair a b
   | .snd => ∀ a b, v ≠ .pair a b
   | .jelim _ _ _ _ => ∀ a, v ≠ .refl a
+  | .proj _ => ∀ k a r, v ≠ .rvalCons k a r
 
 /-- Evaluation, elimination, and readback (`def:checking-nbe`), over the rules of `S`. -/
 inductive NbE (S : RuleSet) : NJ → Prop
@@ -220,11 +243,23 @@ inductive NbE (S : RuleSet) : NJ → Prop
   /-- An annotation erases. -/
   | ann {ρ : Nat → Val} {a A : Term} {v : Val} :
       NbE S (.ev ρ a v) → NbE S (.ev ρ (ann a A) v)
+  | recEmpty {ρ : Nat → Val} {w : Level} : NbE S (.ev ρ (recEmpty w) (.recEmpty w))
+  | recCons {ρ : Nat → Val} {l : Name} {A R : Term} {vA : Val} :
+      NbE S (.ev ρ A vA) → NbE S (.ev ρ (recCons l A R) (.recCons l vA R ρ))
+  | rvalEmpty {ρ : Nat → Val} : NbE S (.ev ρ rvalEmpty .rvalEmpty)
+  | rvalCons {ρ : Nat → Val} {l : Name} {a r : Term} {va vr : Val} :
+      NbE S (.ev ρ a va) → NbE S (.ev ρ r vr) →
+      NbE S (.ev ρ (rvalCons l a r) (.rvalCons l va vr))
+  | proj {ρ : Nat → Val} {r : Term} {l : Name} {vr v : Val} :
+      NbE S (.ev ρ r vr) → NbE S (.el vr (.proj l) v) → NbE S (.ev ρ (proj r l) v)
   | beta {A : Val} {b : Term} {ρ : Nat → Val} {w v : Val} :
       NbE S (.ev (Val.cons w ρ) b v) → NbE S (.el (.lam A b ρ) (.app w) v)
   | fstPair {a b : Val} : NbE S (.el (.pair a b) .fst a)
   | sndPair {a b : Val} : NbE S (.el (.pair a b) .snd b)
   | jRefl {a C d b a' : Val} : NbE S (.el (.refl a') (.jelim a C d b) d)
+  | projHit {l : Name} {a r : Val} : NbE S (.el (.rvalCons l a r) (.proj l) a)
+  | projMiss {k l : Name} {a r v : Val} :
+      k ≠ l → NbE S (.el r (.proj l) v) → NbE S (.el (.rvalCons k a r) (.proj l) v)
   /-- A rule (`ι`) fires on the application: the value is its reduct, evaluated. -/
   | iota {v w : Val} {u : Term} {v' : Val} :
       S.R (.app v.quote w.quote) u → NbE S (.ev .var u v') → NbE S (.el v (.app w) v')
@@ -254,6 +289,15 @@ inductive NbE (S : RuleSet) : NJ → Prop
   | rbJelim {a C d b v : Val} {sa sC sd sb s : Term} :
       NbE S (.rb a sa) → NbE S (.rb C sC) → NbE S (.rb d sd) → NbE S (.rb b sb) →
       NbE S (.rb v s) → NbE S (.rb (.jelim a C d b v) (jelim sa sC sd sb s))
+  | rbRecEmpty {w : Level} : NbE S (.rb (.recEmpty w) (recEmpty w))
+  | rbRecCons {l : Name} {A : Val} {R : Term} {ρ : Nat → Val} {sA : Term} {vR : Val} {sR : Term} :
+      NbE S (.rb A sA) → NbE S (.ev (Val.cons (.var 0) fun i ↦ (ρ i).lift) R vR) →
+      NbE S (.rb vR sR) → NbE S (.rb (.recCons l A R ρ) (recCons l sA sR))
+  | rbRvalEmpty : NbE S (.rb .rvalEmpty rvalEmpty)
+  | rbRvalCons {l : Name} {a r : Val} {sa sr : Term} :
+      NbE S (.rb a sa) → NbE S (.rb r sr) → NbE S (.rb (.rvalCons l a r) (rvalCons l sa sr))
+  | rbProj {v : Val} {l : Name} {s : Term} :
+      NbE S (.rb v s) → NbE S (.rb (.proj v l) (proj s l))
 
 /-- `nbe(t) = s` (`def:checking-nbe`): `t` evaluates in the identity environment to a value that
 reads back as `s`. -/
@@ -287,6 +331,11 @@ theorem NbE.sound {j : NJ} (h : NbE S j) : j.Sound S := by
   | jelim _ _ _ _ _ _ iha ihC ihd ihb ihp ih =>
     exact (RuleSet.RedStar.jelim iha ihC ihd ihb ihp).trans ih
   | ann _ ih => exact ReflTransGen.head (.annE _ _) ih
+  | recEmpty => exact .refl
+  | recCons _ ih => exact RuleSet.RedStar.recCons ih .refl
+  | rvalEmpty => exact .refl
+  | rvalCons _ _ iha ihr => exact RuleSet.RedStar.rvalCons iha ihr
+  | proj _ _ ihr ih => exact (RuleSet.RedStar.proj ihr).trans ih
   | @beta A b ρ w v _ ih =>
     simp only [NJ.Sound, Val.quote_cons] at ih
     refine ReflTransGen.head (.beta _ _ _) ?_
@@ -294,10 +343,12 @@ theorem NbE.sound {j : NJ} (h : NbE S j) : j.Sound S := by
   | fstPair => exact .single (.fstPair _ _)
   | sndPair => exact .single (.sndPair _ _)
   | jRefl => exact .single (.jRefl _ _ _ _ _)
+  | projHit => exact .single (.projHit _ _ _)
+  | projMiss hne _ ih => exact ReflTransGen.head (.projMiss hne _ _) ih
   | iota hR _ ih =>
     simp only [NJ.Sound, Val.quote_var, subst_bvar] at ih ⊢
     exact ReflTransGen.head (.rule hR) ih
-  | rbSort | rbVar | rbConst => exact .refl
+  | rbSort | rbVar | rbConst | rbRecEmpty | rbRvalEmpty => exact .refl
   | @rbPi A B ρ sA vB sB _ _ _ ihA ihB ih =>
     simp only [NJ.Sound, Val.quote_cons_lift] at ihB
     exact RuleSet.RedStar.pi ihA (ihB.trans ih)
@@ -314,6 +365,11 @@ theorem NbE.sound {j : NJ} (h : NbE S j) : j.Sound S := by
   | rbFst _ ih => exact RuleSet.RedStar.fst ih
   | rbSnd _ ih => exact RuleSet.RedStar.snd ih
   | rbJelim _ _ _ _ _ iha ihC ihd ihb ihv => exact RuleSet.RedStar.jelim iha ihC ihd ihb ihv
+  | @rbRecCons l A R ρ sA vR sR _ _ _ ihA ihR ih =>
+    simp only [NJ.Sound, Val.quote_cons_lift] at ihR
+    exact RuleSet.RedStar.recCons ihA (ihR.trans ih)
+  | rbRvalCons _ _ iha ihr => exact RuleSet.RedStar.rvalCons iha ihr
+  | rbProj _ ih => exact RuleSet.RedStar.proj ih
 
 /-- `thm:checking-nbe` (1), reduction: `t` reduces to `nbe(t)`. -/
 theorem Nbe.redStar {t s : Term} (h : Nbe S t s) : S.RedStar t s := by
@@ -414,11 +470,17 @@ inductive Val.Good (S : RuleSet) : Val → Prop
   | snd {v : Val} : Val.Good S v → NonRedex S v .snd → Val.Good S (.snd v)
   | jelim {a C d b v : Val} : Val.Good S a → Val.Good S C → Val.Good S d → Val.Good S b →
       Val.Good S v → NonRedex S v (.jelim a C d b) → Val.Good S (.jelim a C d b v)
+  | recEmpty (w : Level) : Val.Good S (.recEmpty w)
+  | recCons {l : Name} {A : Val} {R : Term} {ρ : Nat → Val} :
+      Val.Good S A → (∀ i, Val.Good S (ρ i)) → Val.Good S (.recCons l A R ρ)
+  | rvalEmpty : Val.Good S .rvalEmpty
+  | rvalCons {l : Name} {a r : Val} : Val.Good S a → Val.Good S r → Val.Good S (.rvalCons l a r)
+  | proj {v : Val} {l : Name} : Val.Good S v → NonRedex S v (.proj l) → Val.Good S (.proj v l)
 
 /-- The values of an elimination are good. -/
 def Elim.Good (S : RuleSet) : Elim → Prop
   | .app w => w.Good S
-  | .fst | .snd => True
+  | .fst | .snd | .proj _ => True
   | .jelim a C d b => a.Good S ∧ C.Good S ∧ d.Good S ∧ b.Good S
 
 theorem Val.Good.elim {v : Val} {e : Elim} (hv : v.Good S) (he : e.Good S)
@@ -428,6 +490,7 @@ theorem Val.Good.elim {v : Val} {e : Elim} (hv : v.Good S) (he : e.Good S)
   | fst => exact .fst hv hn
   | snd => exact .snd hv hn
   | jelim a C d b => exact .jelim he.1 he.2.1 he.2.2.1 he.2.2.2 hv hn
+  | proj l => exact .proj hv hn
 
 theorem Val.Good.cons {w : Val} {ρ : Nat → Val} (hw : w.Good S) (hρ : ∀ i, (ρ i).Good S) :
     ∀ i, (Val.cons w ρ i).Good S
@@ -450,6 +513,12 @@ theorem Val.lift_ne_refl {v : Val} (h : ∀ a, v ≠ .refl a) : ∀ a, v.lift �
   cases v <;> simp only [Val.lift, reduceCtorEq, Val.refl.injEq] at h'
   exact h _ rfl
 
+theorem Val.lift_ne_rvalCons {v : Val} (h : ∀ k a r, v ≠ .rvalCons k a r) :
+    ∀ k a r, v.lift ≠ .rvalCons k a r := by
+  intro k a r h'
+  cases v <;> simp only [Val.lift, reduceCtorEq, Val.rvalCons.injEq] at h'
+  exact h _ _ _ rfl
+
 theorem Val.Good.lift (hW : S.WHShape) {v : Val} (h : v.Good S) : v.lift.Good S := by
   induction h with
   | sort ℓ => exact .sort ℓ
@@ -469,6 +538,11 @@ theorem Val.Good.lift (hW : S.WHShape) {v : Val} (h : v.Good S) : v.lift.Good S 
   | fst _ hn ih => exact .fst ih (Val.lift_ne_pair hn)
   | snd _ hn ih => exact .snd ih (Val.lift_ne_pair hn)
   | jelim _ _ _ _ _ hn iha ihC ihd ihb ihv => exact .jelim iha ihC ihd ihb ihv (Val.lift_ne_refl hn)
+  | recEmpty w => exact .recEmpty w
+  | recCons _ _ ihA ihρ => exact .recCons ihA ihρ
+  | rvalEmpty => exact .rvalEmpty
+  | rvalCons _ _ iha ihr => exact .rvalCons iha ihr
+  | proj _ hn ih => exact .proj ih (Val.lift_ne_rvalCons hn)
 
 theorem Val.mkApp_concat (h : Val) (ws : List Val) (w : Val) :
     Val.mkApp h (ws ++ [w]) = .app (Val.mkApp h ws) w := by
@@ -521,6 +595,11 @@ theorem NbE.good (hW : S.WHShape) {j : NJ} (h : NbE S j) : j.Good S := by
   | jelim _ _ _ _ _ _ iha ihC ihd ihb ihp ih =>
     intro hρ; exact ih (ihp hρ) ⟨iha hρ, ihC hρ, ihd hρ, ihb hρ⟩
   | ann _ ih => exact ih
+  | recEmpty => intro _; exact .recEmpty _
+  | recCons _ ih => intro hρ; exact .recCons (ih hρ) hρ
+  | rvalEmpty => intro _; exact .rvalEmpty
+  | rvalCons _ _ iha ihr => intro hρ; exact .rvalCons (iha hρ) (ihr hρ)
+  | proj _ _ ihr ih => intro hρ; exact ih (ihr hρ) trivial
   | beta _ ih =>
     intro hv hw
     cases hv with
@@ -528,6 +607,8 @@ theorem NbE.good (hW : S.WHShape) {j : NJ} (h : NbE S j) : j.Good S := by
   | fstPair => intro hv _; cases hv with | pair ha _ => exact ha
   | sndPair => intro hv _; cases hv with | pair _ hb => exact hb
   | jRefl => intro _ he; exact he.2.2.1
+  | projHit => intro hv _; cases hv with | rvalCons ha _ => exact ha
+  | projMiss _ _ ih => intro hv _; cases hv with | rvalCons _ hr => exact ih hr trivial
   | iota _ _ ih => intro _ _; exact ih fun i ↦ .var i
   | neutral hn => intro hv he; exact hv.elim he hn
   | rbSort =>
@@ -641,6 +722,39 @@ theorem NbE.good (hW : S.WHShape) {j : NJ} (h : NbE S j) : j.Good S := by
       | jelim₂ h => exact ihd hd _ h
       | jelim₃ h => exact ihb hb _ h
       | jelim₄ h => exact ihv hvg _ h
+  | rbRecEmpty =>
+    intro _ u hu
+    cases hu with
+    | rule hR => rcases RuleSet.R_form hR with ⟨_, _, h⟩ | ⟨_, _, h⟩ <;> cases h
+  | rbRecCons _ _ _ ihA ihR ih =>
+    intro hv u hu
+    cases hv with
+    | recCons hA hρ =>
+      cases hu with
+      | rule hR => rcases RuleSet.R_form hR with ⟨_, _, h⟩ | ⟨_, _, h⟩ <;> cases h
+      | recCons₁ h => exact ihA hA _ h
+      | recCons₂ h => exact ih (ihR (Val.Good.cons (.var 0) fun i ↦ (hρ i).lift hW)) _ h
+  | rbRvalEmpty =>
+    intro _ u hu
+    cases hu with
+    | rule hR => rcases RuleSet.R_form hR with ⟨_, _, h⟩ | ⟨_, _, h⟩ <;> cases h
+  | rbRvalCons _ _ iha ihr =>
+    intro hv u hu
+    cases hv with
+    | rvalCons ha hr =>
+      cases hu with
+      | rule hR => rcases RuleSet.R_form hR with ⟨_, _, h⟩ | ⟨_, _, h⟩ <;> cases h
+      | rvalCons₁ h => exact iha ha _ h
+      | rvalCons₂ h => exact ihr hr _ h
+  | rbProj hv' ih =>
+    intro hv u hu
+    cases hv with
+    | proj hvg hn =>
+      cases hu with
+      | projHit => cases hv' with | rbRvalCons => exact hn _ _ _ rfl
+      | projMiss => cases hv' with | rbRvalCons => exact hn _ _ _ rfl
+      | rule hR => rcases RuleSet.R_form hR with ⟨_, _, h⟩ | ⟨_, _, h⟩ <;> cases h
+      | proj₁ h => exact ih hvg _ h
 
 /-- `thm:checking-nbe` (1): over rules of the shape of weak-head reduction, `nbe(t)` is a normal
 form of `t`. -/
@@ -704,6 +818,19 @@ theorem NbE.total : ∀ s : Term, Acc (TransGen S.Desc) s →
         by_cases hr : ∃ a', v = .refl a'
         · obtain ⟨a', rfl⟩ := hr; exact ⟨_, .jRefl⟩
         · exact ⟨_, .neutral fun a' h ↦ hr ⟨a', h⟩⟩
+      | proj l =>
+        by_cases hr : ∃ k a r, v = .rvalCons k a r
+        · obtain ⟨k, a, r, rfl⟩ := hr
+          if hkl : k = l then
+            subst hkl
+            exact ⟨_, .projHit⟩
+          else
+            have hlt : TransGen S.Desc (r.elim (.proj l)).quote s := by
+              rw [← he]
+              exact .single (Or.inl (.projMiss hkl _ _))
+            obtain ⟨v', hv'⟩ := (ih _ hlt).1 r (.proj l) rfl
+            exact ⟨v', .projMiss hkl hv'⟩
+        · exact ⟨_, .neutral fun k a r h ↦ hr ⟨k, a, r, h⟩⟩
     have hev : ∀ ρ t, (t.subst fun i ↦ (ρ i).quote) = s → ∃ v, NbE S (.ev ρ t v) := by
       intro ρ t ht
       subst ht
@@ -778,6 +905,22 @@ theorem NbE.total : ∀ s : Term, Acc (TransGen S.Desc) s →
           exact ⟨v, .jelim ha hC hd hb hp hv⟩
         · obtain ⟨v, hv⟩ := (ih _ hlt).1 vp (.jelim va vC vd vb) rfl
           exact ⟨v, .jelim ha hC hd hb hp hv⟩
+      | recEmpty w => exact ⟨_, .recEmpty⟩
+      | recCons l A R =>
+        obtain ⟨_, hA⟩ := ev (by simp [Term.comps, Term.subst]) A rfl
+        exact ⟨_, .recCons hA⟩
+      | rvalEmpty => exact ⟨_, .rvalEmpty⟩
+      | rvalCons l a r =>
+        obtain ⟨_, ha⟩ := ev (by simp [Term.comps, Term.subst]) a rfl
+        obtain ⟨_, hr⟩ := ev (by simp [Term.comps, Term.subst]) r rfl
+        exact ⟨_, .rvalCons ha hr⟩
+      | proj r l =>
+        obtain ⟨vr, hr⟩ := ev (by simp [Term.comps, Term.subst]) r rfl
+        rcases RuleSet.desc_of_redStar (RuleSet.RedStar.proj hr.sound) with he | hlt
+        · obtain ⟨v, hv⟩ := hel vr (.proj l) he
+          exact ⟨v, .proj hr hv⟩
+        · obtain ⟨v, hv⟩ := (ih _ hlt).1 vr (.proj l) rfl
+          exact ⟨v, .proj hr hv⟩
     have hrb : ∀ v : Val, v.quote = s → ∃ s', NbE S (.rb v s') := by
       intro v hv
       subst hv
@@ -843,6 +986,19 @@ theorem NbE.total : ∀ s : Term, Acc (TransGen S.Desc) s →
         obtain ⟨_, hb⟩ := rb (x := b) (by simp [Term.comps, Val.quote])
         obtain ⟨_, hv⟩ := rb (x := v) (by simp [Term.comps, Val.quote])
         exact ⟨_, .rbJelim ha hC hd hb hv⟩
+      | recEmpty w => exact ⟨_, .rbRecEmpty⟩
+      | recCons l A R ρ =>
+        obtain ⟨_, hA⟩ := rb (x := A) (by simp [Term.comps, Val.quote])
+        obtain ⟨_, _, hR, hsR⟩ := body (B := R) (ρ := ρ) (by simp [Term.comps, Val.quote])
+        exact ⟨_, .rbRecCons hA hR hsR⟩
+      | rvalEmpty => exact ⟨_, .rbRvalEmpty⟩
+      | rvalCons l a r =>
+        obtain ⟨_, ha⟩ := rb (x := a) (by simp [Term.comps, Val.quote])
+        obtain ⟨_, hr⟩ := rb (x := r) (by simp [Term.comps, Val.quote])
+        exact ⟨_, .rbRvalCons ha hr⟩
+      | proj v l =>
+        obtain ⟨_, hv⟩ := rb (x := v) (by simp [Term.comps, Val.quote])
+        exact ⟨_, .rbProj hv⟩
     exact ⟨hel, hev, hrb⟩
 
 /-- `thm:checking-nbe` (2): on a strongly normalizing term, `nbe` is defined. -/
@@ -902,6 +1058,12 @@ theorem NbE.det {j : NJ} (h : NbE S j) : j.Det S := by
     | jelim ha hC hd hb hp he =>
       cases iha ha; cases ihC hC; cases ihd hd; cases ihb hb; cases ihp hp; exact ih he
   | ann _ ih => intro _ h'; cases h' with | ann ha => exact ih ha
+  | recEmpty => intro _ h'; cases h'; rfl
+  | recCons _ ih => intro _ h'; cases h' with | recCons hA => cases ih hA; rfl
+  | rvalEmpty => intro _ h'; cases h'; rfl
+  | rvalCons _ _ iha ihr =>
+    intro _ h'; cases h' with | rvalCons ha hr => cases iha ha; cases ihr hr; rfl
+  | proj _ _ ihr ih => intro _ h'; cases h' with | proj hr he => cases ihr hr; exact ih he
   | beta _ ih =>
     intro _ h'
     cases h' with
@@ -911,6 +1073,18 @@ theorem NbE.det {j : NJ} (h : NbE S j) : j.Det S := by
   | fstPair => intro _ h'; cases h' with | fstPair => rfl | neutral hn => exact (hn _ _ rfl).elim
   | sndPair => intro _ h'; cases h' with | sndPair => rfl | neutral hn => exact (hn _ _ rfl).elim
   | jRefl => intro _ h'; cases h' with | jRefl => rfl | neutral hn => exact (hn _ rfl).elim
+  | projHit =>
+    intro _ h'
+    cases h' with
+    | projHit => rfl
+    | projMiss hne _ => exact absurd rfl hne
+    | neutral hn => exact (hn _ _ _ rfl).elim
+  | projMiss hne _ ih =>
+    intro _ h'
+    cases h' with
+    | projHit => exact absurd rfl hne
+    | projMiss _ he => exact ih he
+    | neutral hn => exact (hn _ _ _ rfl).elim
   | iota hR _ ih =>
     intro _ h'
     cases h' with
@@ -924,6 +1098,8 @@ theorem NbE.det {j : NJ} (h : NbE S j) : j.Det S := by
     | fstPair => exact (hn _ _ rfl).elim
     | sndPair => exact (hn _ _ rfl).elim
     | jRefl => exact (hn _ rfl).elim
+    | projHit => exact (hn _ _ _ rfl).elim
+    | projMiss => exact (hn _ _ _ rfl).elim
     | iota hR _ => exact (hn.2 _ hR).elim
     | neutral _ => rfl
   | rbSort => intro _ h'; cases h'; rfl
@@ -948,6 +1124,13 @@ theorem NbE.det {j : NJ} (h : NbE S j) : j.Det S := by
     cases h' with
     | rbJelim ha hC hd hb hv =>
       cases iha ha; cases ihC hC; cases ihd hd; cases ihb hb; cases ihv hv; rfl
+  | rbRecEmpty => intro _ h'; cases h'; rfl
+  | rbRecCons _ _ _ ihA ihR ih =>
+    intro _ h'; cases h' with | rbRecCons hA hR hs => cases ihA hA; cases ihR hR; cases ih hs; rfl
+  | rbRvalEmpty => intro _ h'; cases h'; rfl
+  | rbRvalCons _ _ iha ihr =>
+    intro _ h'; cases h' with | rbRvalCons ha hr => cases iha ha; cases ihr hr; rfl
+  | rbProj _ ih => intro _ h'; cases h' with | rbProj hv => cases ih hv; rfl
 
 theorem Nbe.det {t s s' : Term} (h : Nbe S t s) (h' : Nbe S t s') : s = s' := by
   obtain ⟨v, hv, hs⟩ := h

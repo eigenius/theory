@@ -39,13 +39,15 @@ open Term
 variable {U : Nat} {k1 : Bool}
 
 theorem Term.AnnFree.erase_eq : ∀ {t : Term}, AnnFree t → t.erase = t
-  | .bvar _, _ | .sort _, _ | .const _ _, _ => rfl
+  | .bvar _, _ | .sort _, _ | .const _ _, _ | .recEmpty _, _ | .rvalEmpty, _ => rfl
   | .ann _ _, h => h.elim
-  | .pi _ _, h | .lam _ _, h | .app _ _, h | .sigma _ _, h | .pair _ _, h => by
+  | .pi _ _, h | .lam _ _, h | .app _ _, h | .sigma _ _, h | .pair _ _, h
+  | .recCons _ _ _, h | .rvalCons _ _ _, h => by
     simp only [erase, Term.AnnFree.erase_eq h.1, Term.AnnFree.erase_eq h.2]
   | .fst p, h => by simp only [erase, Term.AnnFree.erase_eq (t := p) h]
   | .snd p, h => by simp only [erase, Term.AnnFree.erase_eq (t := p) h]
   | .refl p, h => by simp only [erase, Term.AnnFree.erase_eq (t := p) h]
+  | .proj r _, h => by simp only [erase, Term.AnnFree.erase_eq (t := r) h]
   | .ident _ _ _, h => by
     simp only [erase, Term.AnnFree.erase_eq h.1, Term.AnnFree.erase_eq h.2.1,
       Term.AnnFree.erase_eq h.2.2]
@@ -78,17 +80,17 @@ theorem Rigid.sort (ℓ : Level) : S.Rigid (Term.sort ℓ) := by
 theorem Rigid.pi (A B : Term) : S.Rigid (Term.pi A B) := by
   intro u hu
   obtain ⟨A', B', rfl, hA, hB⟩ := RedStar.pi_inv hu
-  exact ⟨rfl, nofun, .cons hA (.cons hB .nil)⟩
+  exact ⟨rfl, rfl, nofun, .cons hA (.cons hB .nil)⟩
 
 theorem Rigid.sigma (A B : Term) : S.Rigid (Term.sigma A B) := by
   intro u hu
   obtain ⟨A', B', rfl, hA, hB⟩ := RedStar.sigma_inv hu
-  exact ⟨rfl, nofun, .cons hA (.cons hB .nil)⟩
+  exact ⟨rfl, rfl, nofun, .cons hA (.cons hB .nil)⟩
 
 theorem Rigid.ident (A a b : Term) : S.Rigid (Term.ident A a b) := by
   intro u hu
   obtain ⟨A', a', b', rfl, hA, ha, hb⟩ := RedStar.ident_inv hu
-  exact ⟨rfl, nofun, .cons hA (.cons ha (.cons hb .nil))⟩
+  exact ⟨rfl, rfl, nofun, .cons hA (.cons ha (.cons hb .nil))⟩
 
 end RuleSet
 

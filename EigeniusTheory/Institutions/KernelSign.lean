@@ -50,6 +50,11 @@ def mapC (σ : Name → List Level → Term) : Term → Term
   | refl a => refl (a.mapC σ)
   | jelim a C d b p => jelim (a.mapC σ) (C.mapC σ) (d.mapC σ) (b.mapC σ) (p.mapC σ)
   | ann a A => ann (a.mapC σ) (A.mapC σ)
+  | recEmpty w => recEmpty w
+  | recCons l A R => recCons l (A.mapC σ) (R.mapC σ)
+  | rvalEmpty => rvalEmpty
+  | rvalCons l a r => rvalCons l (a.mapC σ) (r.mapC σ)
+  | proj r l => proj (r.mapC σ) l
 
 variable {σ : Name → List Level → Term}
 
@@ -123,6 +128,11 @@ theorem LEquiv.mapC {σ : Name → List Level → Term}
   | reflC _ ih => exact .reflC ih
   | jelim _ _ _ _ _ ih₀ ih₁ ih₂ ih₃ ih₄ => exact .jelim ih₀ ih₁ ih₂ ih₃ ih₄
   | ann _ _ ih₁ ih₂ => exact .ann ih₁ ih₂
+  | recEmpty h => exact .recEmpty h
+  | recCons l _ _ ih₁ ih₂ => exact .recCons l ih₁ ih₂
+  | rvalEmpty => exact .rvalEmpty
+  | rvalCons l _ _ ih₁ ih₂ => exact .rvalCons l ih₁ ih₂
+  | proj l _ ih => exact .proj l ih
 
 /-- The judgment `j` under `σ̂`. -/
 def Judgment.mapC (σ : Name → List Level → Term) : Judgment → Judgment
@@ -195,6 +205,13 @@ theorem defEq_of_red {t u : Term} (h : E.rules.Red t u) :
   | jelim₄ _ ih => exact .jelim (.refl _) (.refl _) (.refl _) (.refl _) ih
   | ann₁ _ ih => exact .ann ih (.refl _)
   | ann₂ _ ih => exact .ann (.refl _) ih
+  | projHit l _ _ => exact RuleSet.DefEq.of_red (.projHit l _ _)
+  | projMiss hne _ _ => exact RuleSet.DefEq.of_red (.projMiss hne _ _)
+  | recCons₁ _ ih => exact .recCons _ ih (.refl _)
+  | recCons₂ _ ih => exact .recCons _ (.refl _) ih
+  | rvalCons₁ _ ih => exact .rvalCons _ ih (.refl _)
+  | rvalCons₂ _ ih => exact .rvalCons _ (.refl _) ih
+  | proj₁ _ ih => exact .proj _ ih
 
 theorem defEq_of_redStar {t u : Term} (h : E.rules.RedStar t u) :
     E'.rules.DefEq (t.mapC σ.map) (u.mapC σ.map) := by
@@ -374,14 +391,13 @@ theorem mentions_instL {x : Name} {ls : List Level} {t : Term} :
 theorem mapC_eq_self {X : Name → Prop} (hσ : ∀ c ls, ¬ X c → σ c ls = const c ls) {t : Term}
     (ht : ∀ c, Mentions c t → ¬ X c) : t.mapC σ = t := by
   induction t with
-  | bvar => rfl
-  | sort => rfl
+  | bvar | sort | recEmpty | rvalEmpty => rfl
   | const c ls => exact hσ c ls (ht c rfl)
   | pi A B ihA ihB | lam A B ihA ihB | app A B ihA ihB | sigma A B ihA ihB | pair A B ihA ihB
-  | ann A B ihA ihB =>
+  | ann A B ihA ihB | recCons _ A B ihA ihB | rvalCons _ A B ihA ihB =>
     simp only [mapC]
     rw [ihA fun c h ↦ ht c (.inl h), ihB fun c h ↦ ht c (.inr h)]
-  | fst p ih | snd p ih | refl p ih =>
+  | fst p ih | snd p ih | refl p ih | proj p _ ih =>
     simp only [mapC]
     rw [ih ht]
   | ident A a b ih₁ ih₂ ih₃ =>

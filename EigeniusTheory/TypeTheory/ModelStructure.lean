@@ -59,6 +59,16 @@ structure ModelStructure where
   sigma : Val → (Val → Val) → Val
   /-- `Id a b`: `{∅}` when `a = b` and `∅` otherwise. -/
   ident : Val → Val → Val
+  /-- Empty record type at universe level `n + 1`. -/
+  recEmpty : Nat → Val
+  /-- Dependent record type extension `⟨l : A, F⟩`. -/
+  recCons : String → Val → (Val → Val) → Val
+  /-- Empty record value `⟨⟩`. -/
+  rvalEmpty : Val
+  /-- Record value extension `⟨l = a, r⟩`. -/
+  rvalCons : String → Val → Val → Val
+  /-- Field projection `r.l`. -/
+  proj : Val → String → Val
   /-- `app(lam(f), x) = f(x)` on the domain. -/
   app_lam : ∀ (A : Val) (f : Val → Val) (x : Val), x ∈ El A → app (lam A f) x = f x
   /-- A code depends on its function only on the domain. -/

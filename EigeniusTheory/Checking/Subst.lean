@@ -44,6 +44,11 @@ def rename (ξ : Nat → Nat) : Term → Term
   | refl a => refl (a.rename ξ)
   | jelim a C d b p => jelim (a.rename ξ) (C.rename ξ) (d.rename ξ) (b.rename ξ) (p.rename ξ)
   | ann a A => ann (a.rename ξ) (A.rename ξ)
+  | recEmpty w => recEmpty w
+  | recCons l A R => recCons l (A.rename ξ) (R.rename (upR ξ))
+  | rvalEmpty => rvalEmpty
+  | rvalCons l a r => rvalCons l (a.rename ξ) (r.rename ξ)
+  | proj r l => proj (r.rename ξ) l
 
 /-- The substitution `σ` extended by `t` at the variable `0`. -/
 def scons (t : Term) (σ : Nat → Term) : Nat → Term
@@ -70,6 +75,11 @@ def subst (σ : Nat → Term) : Term → Term
   | refl a => refl (a.subst σ)
   | jelim a C d b p => jelim (a.subst σ) (C.subst σ) (d.subst σ) (b.subst σ) (p.subst σ)
   | ann a A => ann (a.subst σ) (A.subst σ)
+  | recEmpty w => recEmpty w
+  | recCons l A R => recCons l (A.subst σ) (R.subst (up σ))
+  | rvalEmpty => rvalEmpty
+  | rvalCons l a r => rvalCons l (a.subst σ) (r.subst σ)
+  | proj r l => proj (r.subst σ) l
 
 theorem upR_comp (ξ ζ : Nat → Nat) : upR ξ ∘ upR ζ = upR (ξ ∘ ζ) := by
   funext i; cases i <;> rfl

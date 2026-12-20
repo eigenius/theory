@@ -535,7 +535,10 @@ theorem ObsSort.peel (hE : E.ClosedTypes) (hS : S.Stable) (hL : S.LevelCompat) {
   | Term.sigma _ _, _, _, _, h, hobs | Term.pair _ _, _, _, _, h, hobs
   | Term.fst _, _, _, _, h, hobs | Term.snd _, _, _, _, h, hobs
   | Term.ident _ _ _, _, _, _, h, hobs | Term.refl _, _, _, _, h, hobs
-  | Term.jelim _ _ _ _ _, _, _, _, h, hobs => ⟨_, _, h, hobs, .refl _⟩
+  | Term.jelim _ _ _ _ _, _, _, _, h, hobs | Term.recEmpty _, _, _, _, h, hobs
+  | Term.recCons _ _ _, _, _, _, h, hobs | Term.rvalEmpty, _, _, _, h, hobs
+  | Term.rvalCons _ _ _, _, _, _, h, hobs | Term.proj _ _, _, _, _, h, hobs =>
+    ⟨_, _, h, hobs, .refl _⟩
 
 /-! ### Cores of a given erasure, up to level equivalence -/
 
@@ -545,7 +548,8 @@ theorem Term.stripAnn_bvar_of_lequiv : ∀ {t : Term} {i : Nat}, LEquiv t.erase 
   | .bvar _, _, h => by cases h; rfl
   | .sort _, _, h | .const _ _, _, h | .pi _ _, _, h | .lam _ _, _, h | .app _ _, _, h
   | .sigma _ _, _, h | .pair _ _, _, h | .fst _, _, h | .snd _, _, h | .ident _ _ _, _, h
-  | .refl _, _, h | .jelim _ _ _ _ _, _, h => by cases h
+  | .refl _, _, h | .jelim _ _ _ _ _, _, h | .recEmpty _, _, h | .recCons _ _ _, _, h
+  | .rvalEmpty, _, h | .rvalCons _ _ _, _, h | .proj _ _, _, h => by cases h
 
 theorem Term.stripAnn_sort_of_lequiv : ∀ {t : Term} {ℓ : Level}, LEquiv t.erase (sort ℓ) →
     ∃ ℓ', t.stripAnn = sort ℓ' ∧ ℓ' ≈ ℓ
@@ -553,7 +557,8 @@ theorem Term.stripAnn_sort_of_lequiv : ∀ {t : Term} {ℓ : Level}, LEquiv t.er
   | .sort _, _, h => by cases h with | sort h => exact ⟨_, rfl, h⟩
   | .bvar _, _, h | .const _ _, _, h | .pi _ _, _, h | .lam _ _, _, h | .app _ _, _, h
   | .sigma _ _, _, h | .pair _ _, _, h | .fst _, _, h | .snd _, _, h | .ident _ _ _, _, h
-  | .refl _, _, h | .jelim _ _ _ _ _, _, h => by cases h
+  | .refl _, _, h | .jelim _ _ _ _ _, _, h | .recEmpty _, _, h | .recCons _ _ _, _, h
+  | .rvalEmpty, _, h | .rvalCons _ _ _, _, h | .proj _ _, _, h => by cases h
 
 theorem Term.stripAnn_const_of_lequiv : ∀ {t : Term} {c : Name} {ls : List Level},
     LEquiv t.erase (const c ls) → ∃ ls', t.stripAnn = const c ls' ∧ Pointwise (· ≈ ·) ls' ls
@@ -561,7 +566,9 @@ theorem Term.stripAnn_const_of_lequiv : ∀ {t : Term} {c : Name} {ls : List Lev
   | .const _ _, _, _, h => by cases h with | const _ h => exact ⟨_, rfl, h⟩
   | .bvar _, _, _, h | .sort _, _, _, h | .pi _ _, _, _, h | .lam _ _, _, _, h
   | .app _ _, _, _, h | .sigma _ _, _, _, h | .pair _ _, _, _, h | .fst _, _, _, h
-  | .snd _, _, _, h | .ident _ _ _, _, _, h | .refl _, _, _, h | .jelim _ _ _ _ _, _, _, h =>
+  | .snd _, _, _, h | .ident _ _ _, _, _, h | .refl _, _, _, h | .jelim _ _ _ _ _, _, _, h
+  | .recEmpty _, _, _, h | .recCons _ _ _, _, _, h | .rvalEmpty, _, _, h
+  | .rvalCons _ _ _, _, _, h | .proj _ _, _, _, h =>
     by cases h
 
 theorem Term.stripAnn_pi_of_lequiv : ∀ {t X Y : Term}, LEquiv t.erase (pi X Y) →
@@ -570,7 +577,9 @@ theorem Term.stripAnn_pi_of_lequiv : ∀ {t X Y : Term}, LEquiv t.erase (pi X Y)
   | .pi _ _, _, _, h => by cases h with | pi h₁ h₂ => exact ⟨_, _, rfl, h₁, h₂⟩
   | .bvar _, _, _, h | .sort _, _, _, h | .const _ _, _, _, h | .lam _ _, _, _, h
   | .app _ _, _, _, h | .sigma _ _, _, _, h | .pair _ _, _, _, h | .fst _, _, _, h
-  | .snd _, _, _, h | .ident _ _ _, _, _, h | .refl _, _, _, h | .jelim _ _ _ _ _, _, _, h =>
+  | .snd _, _, _, h | .ident _ _ _, _, _, h | .refl _, _, _, h | .jelim _ _ _ _ _, _, _, h
+  | .recEmpty _, _, _, h | .recCons _ _ _, _, _, h | .rvalEmpty, _, _, h
+  | .rvalCons _ _ _, _, _, h | .proj _ _, _, _, h =>
     by cases h
 
 theorem Term.stripAnn_sigma_of_lequiv : ∀ {t X Y : Term}, LEquiv t.erase (sigma X Y) →
@@ -579,7 +588,9 @@ theorem Term.stripAnn_sigma_of_lequiv : ∀ {t X Y : Term}, LEquiv t.erase (sigm
   | .sigma _ _, _, _, h => by cases h with | sigma h₁ h₂ => exact ⟨_, _, rfl, h₁, h₂⟩
   | .bvar _, _, _, h | .sort _, _, _, h | .const _ _, _, _, h | .pi _ _, _, _, h
   | .lam _ _, _, _, h | .app _ _, _, _, h | .pair _ _, _, _, h | .fst _, _, _, h
-  | .snd _, _, _, h | .ident _ _ _, _, _, h | .refl _, _, _, h | .jelim _ _ _ _ _, _, _, h =>
+  | .snd _, _, _, h | .ident _ _ _, _, _, h | .refl _, _, _, h | .jelim _ _ _ _ _, _, _, h
+  | .recEmpty _, _, _, h | .recCons _ _ _, _, _, h | .rvalEmpty, _, _, h
+  | .rvalCons _ _ _, _, _, h | .proj _ _, _, _, h =>
     by cases h
 
 theorem Term.stripAnn_lam_of_lequiv : ∀ {t X Y : Term}, LEquiv t.erase (lam X Y) →
@@ -588,7 +599,9 @@ theorem Term.stripAnn_lam_of_lequiv : ∀ {t X Y : Term}, LEquiv t.erase (lam X 
   | .lam _ _, _, _, h => by cases h with | lam h₁ h₂ => exact ⟨_, _, rfl, h₁, h₂⟩
   | .bvar _, _, _, h | .sort _, _, _, h | .const _ _, _, _, h | .pi _ _, _, _, h
   | .app _ _, _, _, h | .sigma _ _, _, _, h | .pair _ _, _, _, h | .fst _, _, _, h
-  | .snd _, _, _, h | .ident _ _ _, _, _, h | .refl _, _, _, h | .jelim _ _ _ _ _, _, _, h =>
+  | .snd _, _, _, h | .ident _ _ _, _, _, h | .refl _, _, _, h | .jelim _ _ _ _ _, _, _, h
+  | .recEmpty _, _, _, h | .recCons _ _ _, _, _, h | .rvalEmpty, _, _, h
+  | .rvalCons _ _ _, _, _, h | .proj _ _, _, _, h =>
     by cases h
 
 theorem Term.stripAnn_app_of_lequiv : ∀ {t F X : Term}, LEquiv t.erase (app F X) →
@@ -597,7 +610,9 @@ theorem Term.stripAnn_app_of_lequiv : ∀ {t F X : Term}, LEquiv t.erase (app F 
   | .app _ _, _, _, h => by cases h with | app h₁ h₂ => exact ⟨_, _, rfl, h₁, h₂⟩
   | .bvar _, _, _, h | .sort _, _, _, h | .const _ _, _, _, h | .pi _ _, _, _, h
   | .lam _ _, _, _, h | .sigma _ _, _, _, h | .pair _ _, _, _, h | .fst _, _, _, h
-  | .snd _, _, _, h | .ident _ _ _, _, _, h | .refl _, _, _, h | .jelim _ _ _ _ _, _, _, h =>
+  | .snd _, _, _, h | .ident _ _ _, _, _, h | .refl _, _, _, h | .jelim _ _ _ _ _, _, _, h
+  | .recEmpty _, _, _, h | .recCons _ _ _, _, _, h | .rvalEmpty, _, _, h
+  | .rvalCons _ _ _, _, _, h | .proj _ _, _, _, h =>
     by cases h
 
 theorem Term.stripAnn_pair_of_lequiv : ∀ {t X Y : Term}, LEquiv t.erase (pair X Y) →
@@ -606,7 +621,9 @@ theorem Term.stripAnn_pair_of_lequiv : ∀ {t X Y : Term}, LEquiv t.erase (pair 
   | .pair _ _, _, _, h => by cases h with | pair h₁ h₂ => exact ⟨_, _, rfl, h₁, h₂⟩
   | .bvar _, _, _, h | .sort _, _, _, h | .const _ _, _, _, h | .pi _ _, _, _, h
   | .lam _ _, _, _, h | .app _ _, _, _, h | .sigma _ _, _, _, h | .fst _, _, _, h
-  | .snd _, _, _, h | .ident _ _ _, _, _, h | .refl _, _, _, h | .jelim _ _ _ _ _, _, _, h =>
+  | .snd _, _, _, h | .ident _ _ _, _, _, h | .refl _, _, _, h | .jelim _ _ _ _ _, _, _, h
+  | .recEmpty _, _, _, h | .recCons _ _ _, _, _, h | .rvalEmpty, _, _, h
+  | .rvalCons _ _ _, _, _, h | .proj _ _, _, _, h =>
     by cases h
 
 theorem Term.stripAnn_fst_of_lequiv : ∀ {t X : Term}, LEquiv t.erase (fst X) →
@@ -615,7 +632,8 @@ theorem Term.stripAnn_fst_of_lequiv : ∀ {t X : Term}, LEquiv t.erase (fst X) �
   | .fst _, _, h => by cases h with | fst h => exact ⟨_, rfl, h⟩
   | .bvar _, _, h | .sort _, _, h | .const _ _, _, h | .pi _ _, _, h | .lam _ _, _, h
   | .app _ _, _, h | .sigma _ _, _, h | .pair _ _, _, h | .snd _, _, h | .ident _ _ _, _, h
-  | .refl _, _, h | .jelim _ _ _ _ _, _, h => by cases h
+  | .refl _, _, h | .jelim _ _ _ _ _, _, h | .recEmpty _, _, h | .recCons _ _ _, _, h
+  | .rvalEmpty, _, h | .rvalCons _ _ _, _, h | .proj _ _, _, h => by cases h
 
 theorem Term.stripAnn_snd_of_lequiv : ∀ {t X : Term}, LEquiv t.erase (snd X) →
     ∃ p, t.stripAnn = snd p ∧ LEquiv p.erase X
@@ -623,7 +641,8 @@ theorem Term.stripAnn_snd_of_lequiv : ∀ {t X : Term}, LEquiv t.erase (snd X) �
   | .snd _, _, h => by cases h with | snd h => exact ⟨_, rfl, h⟩
   | .bvar _, _, h | .sort _, _, h | .const _ _, _, h | .pi _ _, _, h | .lam _ _, _, h
   | .app _ _, _, h | .sigma _ _, _, h | .pair _ _, _, h | .fst _, _, h | .ident _ _ _, _, h
-  | .refl _, _, h | .jelim _ _ _ _ _, _, h => by cases h
+  | .refl _, _, h | .jelim _ _ _ _ _, _, h | .recEmpty _, _, h | .recCons _ _ _, _, h
+  | .rvalEmpty, _, h | .rvalCons _ _ _, _, h | .proj _ _, _, h => by cases h
 
 theorem Term.stripAnn_ident_of_lequiv : ∀ {t X x y : Term}, LEquiv t.erase (ident X x y) →
     ∃ A a b, t.stripAnn = ident A a b ∧ LEquiv A.erase X ∧ LEquiv a.erase x ∧ LEquiv b.erase y
@@ -633,7 +652,8 @@ theorem Term.stripAnn_ident_of_lequiv : ∀ {t X x y : Term}, LEquiv t.erase (id
   | .bvar _, _, _, _, h | .sort _, _, _, _, h | .const _ _, _, _, _, h | .pi _ _, _, _, _, h
   | .lam _ _, _, _, _, h | .app _ _, _, _, _, h | .sigma _ _, _, _, _, h
   | .pair _ _, _, _, _, h | .fst _, _, _, _, h | .snd _, _, _, _, h | .refl _, _, _, _, h
-  | .jelim _ _ _ _ _, _, _, _, h => by cases h
+  | .jelim _ _ _ _ _, _, _, _, h | .recEmpty _, _, _, _, h | .recCons _ _ _, _, _, _, h
+  | .rvalEmpty, _, _, _, h | .rvalCons _ _ _, _, _, _, h | .proj _ _, _, _, _, h => by cases h
 
 theorem Term.stripAnn_jelim_of_lequiv : ∀ {t V X Y Z W : Term},
     LEquiv t.erase (jelim V X Y Z W) →
@@ -645,8 +665,30 @@ theorem Term.stripAnn_jelim_of_lequiv : ∀ {t V X Y Z W : Term},
   | .bvar _, _, _, _, _, _, h | .sort _, _, _, _, _, _, h | .const _ _, _, _, _, _, _, h
   | .pi _ _, _, _, _, _, _, h | .lam _ _, _, _, _, _, _, h | .app _ _, _, _, _, _, _, h
   | .sigma _ _, _, _, _, _, _, h | .pair _ _, _, _, _, _, _, h | .fst _, _, _, _, _, _, h
-  | .snd _, _, _, _, _, _, h | .ident _ _ _, _, _, _, _, _, h | .refl _, _, _, _, _, _, h => by
+  | .snd _, _, _, _, _, _, h | .ident _ _ _, _, _, _, _, _, h | .refl _, _, _, _, _, _, h
+  | .recEmpty _, _, _, _, _, _, h | .recCons _ _ _, _, _, _, _, _, h | .rvalEmpty, _, _, _, _, _, h
+  | .rvalCons _ _ _, _, _, _, _, _, h | .proj _ _, _, _, _, _, _, h => by
     cases h
+
+theorem Term.stripAnn_recEmpty_of_lequiv : ∀ {t : Term} {w : Level},
+    LEquiv t.erase (recEmpty w) → ∃ w', t.stripAnn = recEmpty w' ∧ w' ≈ w
+  | .ann a _, _, h => stripAnn_recEmpty_of_lequiv (t := a) h
+  | .recEmpty _, _, h => by cases h with | recEmpty h => exact ⟨_, rfl, h⟩
+  | .bvar _, _, h | .sort _, _, h | .const _ _, _, h | .pi _ _, _, h | .lam _ _, _, h
+  | .app _ _, _, h | .sigma _ _, _, h | .pair _ _, _, h | .fst _, _, h | .snd _, _, h
+  | .ident _ _ _, _, h | .refl _, _, h | .jelim _ _ _ _ _, _, h | .recCons _ _ _, _, h
+  | .rvalEmpty, _, h | .rvalCons _ _ _, _, h | .proj _ _, _, h => by cases h
+
+theorem Term.stripAnn_recCons_of_lequiv : ∀ {t : Term} {l : Name} {X Y : Term},
+    LEquiv t.erase (recCons l X Y) →
+    ∃ A R, t.stripAnn = recCons l A R ∧ LEquiv A.erase X ∧ LEquiv R.erase Y
+  | .ann a _, _, _, _, h => stripAnn_recCons_of_lequiv (t := a) h
+  | .recCons _ _ _, _, _, _, h => by cases h with | recCons _ h₁ h₂ => exact ⟨_, _, rfl, h₁, h₂⟩
+  | .bvar _, _, _, _, h | .sort _, _, _, _, h | .const _ _, _, _, _, h | .pi _ _, _, _, _, h
+  | .lam _ _, _, _, _, h | .app _ _, _, _, _, h | .sigma _ _, _, _, _, h | .pair _ _, _, _, _, h
+  | .fst _, _, _, _, h | .snd _, _, _, _, h | .ident _ _ _, _, _, _, h | .refl _, _, _, _, h
+  | .jelim _ _ _ _ _, _, _, _, h | .recEmpty _, _, _, _, h | .rvalEmpty, _, _, _, h
+  | .rvalCons _ _ _, _, _, _, h | .proj _ _, _, _, _, h => by cases h
 
 /-- Terms whose erasures are equal up to level equivalence are joinable. -/
 theorem RuleSet.DefEq.of_lequiv_erase {S : RuleSet} (hS : S.Stable) (hL : S.LevelCompat)
@@ -1170,6 +1212,11 @@ theorem Term.LEquiv.erase : ∀ {t t' : Term}, LEquiv t t' → LEquiv t.erase t'
   | _, _, .reflC h => .reflC h.erase
   | _, _, .jelim h₀ h₁ h₂ h₃ h₄ => .jelim h₀.erase h₁.erase h₂.erase h₃.erase h₄.erase
   | _, _, .ann h _ => h.erase
+  | _, _, .recEmpty h => .recEmpty h
+  | _, _, .recCons l h₁ h₂ => .recCons l h₁.erase h₂.erase
+  | _, _, .rvalEmpty => .rvalEmpty
+  | _, _, .rvalCons l h₁ h₂ => .rvalCons l h₁.erase h₂.erase
+  | _, _, .proj l h => .proj l h.erase
 
 namespace RuleSet
 
@@ -1248,6 +1295,19 @@ theorem Red.ered (hC : S.EraseCompat) {a b : Term} (h : S.Red a b) :
       (fun w ↦ by simp [Term.erase, erase_erase]) ih)
   | ann₁ _ ih => exact ih
   | ann₂ _ _ => exact .refl
+  | projHit l a r => exact .single ⟨_, .projHit l _ _, erase_erase _⟩
+  | projMiss hne a r =>
+    exact .single ⟨_, .projMiss hne _ _, by simp only [Term.erase, erase_erase]⟩
+  | recCons₁ _ ih => exact (ERedStar.map (F := fun x ↦ recCons _ x _) .recCons₁
+      (fun w ↦ by simp [Term.erase, erase_erase]) ih)
+  | recCons₂ _ ih => exact (ERedStar.map (F := fun x ↦ recCons _ _ x) .recCons₂
+      (fun w ↦ by simp [Term.erase, erase_erase]) ih)
+  | rvalCons₁ _ ih => exact (ERedStar.map (F := fun x ↦ rvalCons _ x _) .rvalCons₁
+      (fun w ↦ by simp [Term.erase, erase_erase]) ih)
+  | rvalCons₂ _ ih => exact (ERedStar.map (F := fun x ↦ rvalCons _ _ x) .rvalCons₂
+      (fun w ↦ by simp [Term.erase, erase_erase]) ih)
+  | proj₁ _ ih => exact (ERedStar.map (F := fun x ↦ Term.proj x _) .proj₁
+      (fun w ↦ by simp [Term.erase]) ih)
 
 theorem RedStar.ered (hC : S.EraseCompat) {a b : Term} (h : S.RedStar a b) :
     Relation.ReflTransGen S.ERed a.erase b.erase := by

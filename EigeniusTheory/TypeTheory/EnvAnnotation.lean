@@ -72,6 +72,13 @@ theorem Red.defEq_of_rules (h₁ : ∀ {t u : Term}, S.R t u → S'.DefEq t u) {
     exact DefEq.jelim (DefEq.refl _) (DefEq.refl _) (DefEq.refl _) (DefEq.refl _) ih
   | ann₁ _ ih => exact DefEq.ann ih (DefEq.refl _)
   | ann₂ _ ih => exact DefEq.ann (DefEq.refl _) ih
+  | projHit l a r => exact DefEq.of_red (.projHit l a r)
+  | projMiss hne a r => exact DefEq.of_red (.projMiss hne a r)
+  | recCons₁ _ ih => exact DefEq.recCons _ ih (DefEq.refl _)
+  | recCons₂ _ ih => exact DefEq.recCons _ (DefEq.refl _) ih
+  | rvalCons₁ _ ih => exact DefEq.rvalCons _ ih (DefEq.refl _)
+  | rvalCons₂ _ ih => exact DefEq.rvalCons _ (DefEq.refl _) ih
+  | proj₁ _ ih => exact DefEq.proj _ ih
 
 theorem RedStar.defEq_of_rules (hS' : S'.Stable) (hL' : S'.LevelCompat)
     (h₁ : ∀ {t u : Term}, S.R t u → S'.DefEq t u) {a b : Term} (h : S.RedStar a b) :

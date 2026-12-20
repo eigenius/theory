@@ -97,6 +97,11 @@ theorem interp_proof_eq : ∀ (t : Term) {Γ : Ctx} {ρ : Nat → M.Val},
   | .pi _ _, _, _, hP => (KIsProof.not_pi hE hK hS hL hJ hP).elim
   | .sigma _ _, _, _, hP => (KIsProof.not_sigma hE hK hS hL hJ hP).elim
   | .ident _ _ _, _, _, hP => (KIsProof.not_ident hE hK hS hL hJ hP).elim
+  | .recEmpty _, _, _, hP => (KIsProof.not_recEmpty hE hK hS hL hJ hP).elim
+  | .recCons _ _ _, _, _, hP => (KIsProof.not_recCons hE hK hS hL hJ hP).elim
+  | .rvalEmpty, _, _, hP | .rvalCons _ _ _, _, _, hP | .proj _ _, _, _, hP => by
+    simp only [interp]
+    exact ifProof_pos hP
 
 /-- A step that keeps whether a term is a proof keeps its defined value when it does so for the
 term that is not a proof. -/

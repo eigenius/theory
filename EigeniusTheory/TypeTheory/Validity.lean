@@ -62,6 +62,13 @@ theorem Red.instL {a b : Term} (h : S.Red a b) (ls : List Level) :
   | jelim₄ _ ih => exact .jelim₄ ih
   | ann₁ _ ih => exact .ann₁ ih
   | ann₂ _ ih => exact .ann₂ ih
+  | projHit l _ _ => exact .projHit l _ _
+  | projMiss hne _ _ => exact .projMiss hne _ _
+  | recCons₁ _ ih => exact .recCons₁ ih
+  | recCons₂ _ ih => exact .recCons₂ ih
+  | rvalCons₁ _ ih => exact .rvalCons₁ ih
+  | rvalCons₂ _ ih => exact .rvalCons₂ ih
+  | proj₁ _ ih => exact .proj₁ ih
 
 theorem RedStar.instL {a b : Term} (h : S.RedStar a b) (ls : List Level) :
     S.RedStar (a.instL ls) (b.instL ls) := by

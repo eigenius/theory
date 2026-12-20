@@ -65,6 +65,19 @@ structure SModel where
   sigmaP : Val → (Val → Val) → Val
   /-- `Id a b`: `{∅}` when `a = b` and `∅` otherwise. -/
   ident : Val → Val → Val
+  /-- Empty record type at level `n + 1`, whose elements are functional partial maps into
+  `sortVal (n + 1)`. -/
+  recEmpty : Nat → Val
+  /-- Dependent record type extension `⟨l : A, F⟩`. -/
+  recCons : Name → Val → (Val → Val) → Val
+  /-- Empty record value `⟨⟩`. -/
+  rvalEmpty : Val
+  /-- Record value extension `⟨l = a, r⟩`. -/
+  rvalCons : Name → Val → Val → Val
+  /-- Field projection `r.l`. -/
+  proj : Val → Name → Val
+  /-- `HasField m l v`: the record value `m` maps label `l` to `v`. -/
+  HasField : Val → Name → Val → Prop
   /-- `app(lam(A, f), x) = f(x)` on the domain, and undefined outside it. -/
   app_lam : ∀ (A : Val) (f : Val → Val) (x : Val), x ∈ El A → app (lam A f) x = some (f x)
   app_lam_dom : ∀ (A : Val) (f : Val → Val) (x y : Val), app (lam A f) x = some y → x ∈ El A
@@ -105,6 +118,30 @@ structure SModel where
   /-- `Id a b` is a proposition with the element `∅` exactly when `a = b`. -/
   ident_mem : ∀ a b, ident a b ∈ El (sortVal 0)
   El_ident : ∀ a b, El (ident a b) = {x | x = empty ∧ a = b}
+  /-- Record projection computation (`Rec-β`), hit and miss. -/
+  proj_rvalCons_eq : ∀ l a r, proj (rvalCons l a r) l = a
+  proj_rvalCons_ne : ∀ {k l} a r, k ≠ l → proj (rvalCons k a r) l = proj r l
+  /-- Field membership on record values. -/
+  hasField_rvalCons_eq : ∀ l a r, HasField (rvalCons l a r) l a
+  hasField_rvalCons_ne : ∀ {k l} a r v, k ≠ l →
+    (HasField (rvalCons k a r) l v ↔ HasField r l v)
+  proj_of_hasField : ∀ {n m l v}, m ∈ El (recEmpty n) → HasField m l v → proj m l = v
+  /-- Record value membership in empty record types and transitivity of universes. -/
+  rvalEmpty_mem_recEmpty : ∀ n, rvalEmpty ∈ El (recEmpty n)
+  rvalCons_mem_recEmpty : ∀ {n l a r}, a ∈ El (sortVal (n + 1)) → r ∈ El (recEmpty n) →
+    rvalCons l a r ∈ El (recEmpty n)
+  mem_sortVal_of_mem : ∀ {m n A a}, m ≤ n + 1 → ((n + 1 : ℕ) : ℕ∞) < bound →
+    A ∈ El (sortVal m) → a ∈ El A → a ∈ El (sortVal (n + 1))
+  /-- Empty and extended record types: membership, monotonicity, extensionality, and universe
+  closure. -/
+  recEmpty_mem : ∀ n, ((n + 2 : ℕ) : ℕ∞) < bound → recEmpty n ∈ El (sortVal (n + 2))
+  El_recEmpty_mono : ∀ {m n}, m ≤ n → ((n + 1 : ℕ) : ℕ∞) < bound →
+    El (recEmpty m) ⊆ El (recEmpty n)
+  El_recCons : ∀ l A F, El (recCons l A F) = {m | ∃ v ∈ El A, HasField m l v ∧ m ∈ El (F v)}
+  recCons_ext : ∀ l A F G, (∀ v ∈ El A, F v = G v) → recCons l A F = recCons l A G
+  recCons_mem : ∀ l A F m n, A ∈ El (sortVal m) →
+    (∀ v ∈ El A, F v ∈ El (sortVal (n + 2))) → m ≤ n + 1 → ((n + 2 : ℕ) : ℕ∞) < bound →
+    recCons l A F ∈ El (sortVal (n + 2))
 
 namespace SModel
 
@@ -172,6 +209,15 @@ noncomputable def interp : Ctx → Term → (Nat → M.Val) → Option M.Val
   | Γ, .jelim a C d b p, ρ =>
     M.ifProof (KIsProof E S U k1 lv Γ (.jelim a C d b p)) (interp Γ d ρ)
   | Γ, .ann a _, ρ => interp Γ a ρ
+  | _, .recEmpty w, _ => some (M.recEmpty (w.eval lv))
+  | Γ, .recCons l A R, ρ =>
+    (interp Γ A ρ).bind fun a ↦ (M.fam a fun v ↦ interp (A :: Γ) R (SemEnv.push ρ v)).map
+      (M.recCons l a)
+  | Γ, .rvalEmpty, _ => M.ifProof (KIsProof E S U k1 lv Γ .rvalEmpty) (some M.rvalEmpty)
+  | Γ, .rvalCons l a r, ρ => M.ifProof (KIsProof E S U k1 lv Γ (.rvalCons l a r)) <|
+    (interp Γ a ρ).bind fun x ↦ (interp Γ r ρ).map (M.rvalCons l x)
+  | Γ, .proj r l, ρ =>
+    M.ifProof (KIsProof E S U k1 lv Γ (.proj r l)) ((interp Γ r ρ).map (M.proj · l))
 
 /-! ### Congruence -/
 
@@ -254,6 +300,24 @@ theorem interp_ctxJoin : ∀ (t : Term) {Γ Γ' : Ctx}, CtxJoin S Γ Γ' → ∀
   | .ann a _, Γ, Γ', hc, ρ => by
     simp only [interp]
     exact interp_ctxJoin a hc ρ
+  | .recEmpty _, _, _, _, _ => rfl
+  | .recCons _ A R, Γ, Γ', hc, ρ => by
+    simp only [interp]
+    rw [interp_ctxJoin A hc ρ]
+    congr 1
+    funext a
+    rw [fam_congr fun v ↦ interp_ctxJoin R (.cons (RuleSet.DefEq.refl A) hc) _]
+  | .rvalEmpty, Γ, Γ', hc, ρ => by
+    simp only [interp]
+    exact ifProof_congr (KIsProof.congr_iff hS hL hc (LEquiv.refl _)) fun _ ↦ rfl
+  | .rvalCons _ a r, Γ, Γ', hc, ρ => by
+    simp only [interp]
+    refine ifProof_congr (KIsProof.congr_iff hS hL hc (LEquiv.refl _)) fun _ ↦ ?_
+    rw [interp_ctxJoin a hc ρ, interp_ctxJoin r hc ρ]
+  | .proj r _, Γ, Γ', hc, ρ => by
+    simp only [interp]
+    refine ifProof_congr (KIsProof.congr_iff hS hL hc (LEquiv.refl _)) fun _ ↦ ?_
+    rw [interp_ctxJoin r hc ρ]
 
 /-- A term and its erasure have one value. -/
 theorem interp_erase : ∀ (t : Term) (Γ : Ctx) (ρ : Nat → M.Val),
@@ -323,6 +387,27 @@ theorem interp_erase : ∀ (t : Term) (Γ : Ctx) (ρ : Nat → M.Val),
   | .ann a A, Γ, ρ => by
     simp only [erase, interp]
     exact interp_erase a Γ ρ
+  | .recEmpty _, _, _ => rfl
+  | .recCons _ A R, Γ, ρ => by
+    simp only [erase, interp]
+    rw [interp_erase A Γ ρ]
+    congr 1
+    funext a
+    congr 1
+    refine fam_congr fun v ↦ ?_
+    rw [interp_ctxJoin M cv lv hS hL _ (.cons (RuleSet.DefEq.erase A).symm (CtxJoin.refl Γ)),
+      interp_erase R]
+  | .rvalEmpty, _, _ => rfl
+  | .rvalCons _ a r, Γ, ρ => by
+    simp only [erase, interp]
+    refine ifProof_congr (KIsProof.congr_iff hS hL (CtxJoin.refl Γ)
+      (by simp [erase, erase_erase, LEquiv.refl])) fun _ ↦ ?_
+    rw [interp_erase a Γ ρ, interp_erase r Γ ρ]
+  | .proj r _, Γ, ρ => by
+    simp only [erase, interp]
+    refine ifProof_congr (KIsProof.congr_iff hS hL (CtxJoin.refl Γ)
+      (by simp [erase, erase_erase, LEquiv.refl])) fun _ ↦ ?_
+    rw [interp_erase r Γ ρ]
 
 /-- Level-equivalent terms have one value. -/
 theorem interp_lequiv {t t' : Term} (h : LEquiv t t') :
@@ -413,6 +498,34 @@ theorem interp_lequiv {t t' : Term} (h : LEquiv t t') :
     intro Γ ρ
     simp only [interp]
     exact iha Γ ρ
+  | recEmpty hw =>
+    intro Γ ρ
+    simp only [interp]
+    rw [Level.equiv_def.mp hw lv]
+  | recCons _ hA hR ihA ihR =>
+    intro Γ ρ
+    simp only [interp]
+    rw [ihA Γ ρ]
+    congr 1
+    funext a
+    congr 1
+    refine fam_congr fun v ↦ ?_
+    rw [ihR, interp_ctxJoin M cv lv hS hL _ (.cons (RuleSet.DefEq.of_lequiv hA) (CtxJoin.refl Γ))]
+  | rvalEmpty =>
+    intro Γ ρ
+    rfl
+  | rvalCons _ ha hr iha ihr =>
+    intro Γ ρ
+    simp only [interp]
+    refine ifProof_congr (KIsProof.congr_iff hS hL (CtxJoin.refl Γ)
+      (Term.LEquiv.erase (.rvalCons _ ha hr))) fun _ ↦ ?_
+    rw [iha Γ ρ, ihr Γ ρ]
+  | proj _ hr ihr =>
+    intro Γ ρ
+    simp only [interp]
+    refine ifProof_congr (KIsProof.congr_iff hS hL (CtxJoin.refl Γ)
+      (Term.LEquiv.erase (.proj _ hr))) fun _ ↦ ?_
+    rw [ihr Γ ρ]
 
 /-- The interpretation depends on the term through its erasure up to level equivalence and on
 the context up to joinability. -/

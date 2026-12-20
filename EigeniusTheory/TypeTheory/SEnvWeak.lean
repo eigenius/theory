@@ -275,6 +275,15 @@ theorem interp_cv_congr {cv cv' : Name → (Nat → Nat) → M.Val} : ∀ (t : T
   | .ann a _, h, Γ, ρ => by
     simp only [interp]
     exact interp_cv_congr a (fun c hc ↦ h c (.inl hc)) Γ ρ
+  | .recEmpty _, _, _, _ => rfl
+  | .recCons _ A R, h, Γ, ρ => interp_recCons_eq
+      (interp_cv_congr A (fun c hc ↦ h c (.inl hc)) Γ ρ)
+      fun v ↦ interp_cv_congr R (fun c hc ↦ h c (.inr hc)) _ _
+  | .rvalEmpty, _, _, _ => rfl
+  | .rvalCons _ a r, h, Γ, ρ => interp_rvalCons_eq Iff.rfl
+      (interp_cv_congr a (fun c hc ↦ h c (.inl hc)) Γ ρ)
+      (interp_cv_congr r (fun c hc ↦ h c (.inr hc)) Γ ρ)
+  | .proj r _, h, Γ, ρ => interp_proj_eq Iff.rfl (interp_cv_congr r h Γ ρ)
 
 theorem push_agree {k : Nat} {ρ ρ' : Nat → M.Val} (h : ∀ i < k, ρ i = ρ' i) (v : M.Val) :
     ∀ i < k + 1, SemEnv.push ρ v i = SemEnv.push ρ' v i
@@ -309,6 +318,13 @@ theorem interp_closedN_congr {cv : Name → (Nat → Nat) → M.Val} : ∀ (t : 
   | .ann a _, _, h, Γ, _, _, hρ => by
     simp only [interp]
     exact interp_closedN_congr a h.1 Γ hρ
+  | .recEmpty _, _, _, _, _, _, _ => rfl
+  | .recCons _ A R, _, h, Γ, _, _, hρ => interp_recCons_eq (interp_closedN_congr A h.1 Γ hρ)
+      fun v ↦ interp_closedN_congr R h.2 _ (push_agree hρ v)
+  | .rvalEmpty, _, _, _, _, _, _ => rfl
+  | .rvalCons _ a r, _, h, Γ, _, _, hρ => interp_rvalCons_eq Iff.rfl
+      (interp_closedN_congr a h.1 Γ hρ) (interp_closedN_congr r h.2 Γ hρ)
+  | .proj r _, _, h, Γ, _, _, hρ => interp_proj_eq Iff.rfl (interp_closedN_congr r h Γ hρ)
 
 theorem push_agree_occurs {t : Term} {ρ ρ' : Nat → M.Val}
     (h : ∀ i, Occurs (i + 1) t → ρ i = ρ' i) (v : M.Val) :
@@ -350,6 +366,15 @@ theorem interp_occurs_congr {cv : Name → (Nat → Nat) → M.Val} : ∀ (t : T
   | .ann a _, Γ, _, _, hρ => by
     simp only [interp]
     exact interp_occurs_congr a Γ fun i hi ↦ hρ i (.inl hi)
+  | .recEmpty _, _, _, _, _ => rfl
+  | .recCons _ A R, Γ, _, _, hρ => interp_recCons_eq
+      (interp_occurs_congr A Γ fun i hi ↦ hρ i (.inl hi))
+      fun v ↦ interp_occurs_congr R _ (push_agree_occurs (fun i hi ↦ hρ i (.inr hi)) v)
+  | .rvalEmpty, _, _, _, _ => rfl
+  | .rvalCons _ a r, Γ, _, _, hρ => interp_rvalCons_eq Iff.rfl
+      (interp_occurs_congr a Γ fun i hi ↦ hρ i (.inl hi))
+      (interp_occurs_congr r Γ fun i hi ↦ hρ i (.inr hi))
+  | .proj r _, Γ, _, _, hρ => interp_proj_eq Iff.rfl (interp_occurs_congr r Γ hρ)
 
 /-- The interpretation depends on the environment only at the variables that occur in the
 erasure of the term. -/

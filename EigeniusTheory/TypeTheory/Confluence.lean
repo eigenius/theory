@@ -224,6 +224,45 @@ theorem Par.jelim_inv {a C d b p t₂ : Term} (h : S.Par (Term.jelim a C d b p) 
   · exact Or.inr ⟨_, rfl, ‹_›⟩
   · exact absurd ht.symm (mkApp_const_ne nofun)
 
+theorem Par.recEmpty_inv {w : Level} {t₂ : Term} (h : S.Par (Term.recEmpty w) t₂) :
+    t₂ = Term.recEmpty w := by
+  generalize ht : Term.recEmpty w = t at h
+  cases h <;> try cases ht
+  · rfl
+  · exact absurd ht.symm (mkApp_const_ne nofun)
+
+theorem Par.recCons_inv {l : Name} {A R t₂ : Term} (h : S.Par (Term.recCons l A R) t₂) :
+    ∃ A' R', t₂ = Term.recCons l A' R' ∧ S.Par A A' ∧ S.Par R R' := by
+  generalize ht : Term.recCons l A R = t at h
+  cases h <;> try cases ht
+  · exact ⟨_, _, rfl, ‹_›, ‹_›⟩
+  · exact absurd ht.symm (mkApp_const_ne nofun)
+
+theorem Par.rvalEmpty_inv {t₂ : Term} (h : S.Par Term.rvalEmpty t₂) :
+    t₂ = Term.rvalEmpty := by
+  generalize ht : Term.rvalEmpty = t at h
+  cases h <;> try cases ht
+  · rfl
+  · exact absurd ht.symm (mkApp_const_ne nofun)
+
+theorem Par.rvalCons_inv {l : Name} {a r t₂ : Term} (h : S.Par (Term.rvalCons l a r) t₂) :
+    ∃ a' r', t₂ = Term.rvalCons l a' r' ∧ S.Par a a' ∧ S.Par r r' := by
+  generalize ht : Term.rvalCons l a r = t at h
+  cases h <;> try cases ht
+  · exact ⟨_, _, rfl, ‹_›, ‹_›⟩
+  · exact absurd ht.symm (mkApp_const_ne nofun)
+
+theorem Par.proj_inv {r : Term} {l : Name} {t₂ : Term} (h : S.Par (Term.proj r l) t₂) :
+    (∃ r', t₂ = Term.proj r' l ∧ S.Par r r') ∨
+    (∃ a r₀, r = Term.rvalCons l a r₀ ∧ S.Par a t₂) ∨
+    (∃ k a r₀ r', k ≠ l ∧ r = Term.rvalCons k a r₀ ∧ t₂ = Term.proj r' l ∧ S.Par r₀ r') := by
+  generalize ht : Term.proj r l = t at h
+  cases h <;> try cases ht
+  · exact Or.inl ⟨_, rfl, ‹_›⟩
+  · exact Or.inr (Or.inl ⟨_, _, rfl, ‹_›⟩)
+  · exact Or.inr (Or.inr ⟨_, _, _, _, ‹_›, rfl, rfl, ‹_›⟩)
+  · exact absurd ht.symm (mkApp_const_ne nofun)
+
 /-- Inversion at an application: a congruence, a `β`-step, or a rule step on the spine. -/
 theorem Par.app_inv {f a t₂ : Term} (h : S.Par (Term.app f a) t₂) :
     (∃ f' a', t₂ = Term.app f' a' ∧ S.Par f f' ∧ S.Par a a') ∨
@@ -397,6 +436,53 @@ theorem Par.diamond (hS : S.Stable) {t t₁ t₂ : Term} (h₁ : S.Par t t₁) (
       obtain ⟨d₃, hd₁, hd₂⟩ := ih hd
       exact ⟨_, hd₁, .jRefl hd₂⟩
     · exact ih hd
+  | recEmpty w => exact ⟨_, Par.refl _, h₂.recEmpty_inv ▸ Par.refl _⟩
+  | recCons _ _ ih₁ ih₂ =>
+    obtain ⟨A₂, R₂, rfl, hA, hR⟩ := h₂.recCons_inv
+    obtain ⟨A₃, hA₁, hA₂⟩ := ih₁ hA
+    obtain ⟨R₃, hR₁, hR₂⟩ := ih₂ hR
+    exact ⟨_, .recCons hA₁ hR₁, .recCons hA₂ hR₂⟩
+  | rvalEmpty => exact ⟨_, Par.refl _, h₂.rvalEmpty_inv ▸ Par.refl _⟩
+  | rvalCons _ _ ih₁ ih₂ =>
+    obtain ⟨a₂, r₂, rfl, ha, hr⟩ := h₂.rvalCons_inv
+    obtain ⟨a₃, ha₁, ha₂⟩ := ih₁ ha
+    obtain ⟨r₃, hr₁, hr₂⟩ := ih₂ hr
+    exact ⟨_, .rvalCons ha₁ hr₁, .rvalCons ha₂ hr₂⟩
+  | proj hr ih =>
+    rcases h₂.proj_inv with ⟨r₂, rfl, hr₂⟩ | ⟨a, r₀, rfl, ha⟩ | ⟨k, a, r₀, r₂, hne, rfl, rfl, hr₂⟩
+    · obtain ⟨r₃, hr₁, hr₂⟩ := ih hr₂
+      exact ⟨_, .proj hr₁, .proj hr₂⟩
+    · obtain ⟨a', r', rfl, -, -⟩ := hr.rvalCons_inv
+      obtain ⟨w, hw₁, hw₂⟩ := ih (Par.rvalCons ha (Par.refl r₀))
+      obtain ⟨a₃, r₃, rfl, ha₃, -⟩ := hw₁.rvalCons_inv
+      obtain ⟨a₃', r₃', heq, ha₃', -⟩ := hw₂.rvalCons_inv
+      cases heq
+      exact ⟨a₃, .projHit ha₃, ha₃'⟩
+    · obtain ⟨a', r', rfl, -, -⟩ := hr.rvalCons_inv
+      obtain ⟨w, hw₁, hw₂⟩ := ih (Par.rvalCons (Par.refl a) hr₂)
+      obtain ⟨a₃, r₃, rfl, -, hr₃⟩ := hw₁.rvalCons_inv
+      obtain ⟨a₃', r₃', heq, -, hr₃'⟩ := hw₂.rvalCons_inv
+      cases heq
+      exact ⟨.proj r₃ _, .projMiss hne hr₃, .proj hr₃'⟩
+  | projHit _ ih =>
+    rcases h₂.proj_inv with ⟨r₂, rfl, hr⟩ | ⟨a₀, r₀, heq, ha⟩ | ⟨k, a₀, r₀, r₂, hne, heq, rfl, -⟩
+    · obtain ⟨a₂, r₂', rfl, ha, -⟩ := hr.rvalCons_inv
+      obtain ⟨a₃, ha₁, ha₂⟩ := ih ha
+      exact ⟨_, ha₁, .projHit ha₂⟩
+    · cases heq
+      exact ih ha
+    · cases heq
+      exact absurd rfl hne
+  | projMiss hne _ ih =>
+    rcases h₂.proj_inv with ⟨r₂, rfl, hr⟩ | ⟨a₀, r₀, heq, -⟩ | ⟨k', a₀, r₀, r₂, _, heq, rfl, hr⟩
+    · obtain ⟨a₂, r₂', rfl, -, hr'⟩ := hr.rvalCons_inv
+      obtain ⟨r₃, hr₁, hr₂⟩ := ih hr'
+      exact ⟨.proj r₃ _, .proj hr₁, .projMiss hne hr₂⟩
+    · cases heq
+      exact absurd rfl hne
+    · cases heq
+      obtain ⟨r₃, hr₁, hr₂⟩ := ih hr
+      exact ⟨.proj r₃ _, .proj hr₁, .proj hr₂⟩
   | beta _ _ ih₁ ih₂ =>
     rcases h₂.app_inv with ⟨f₂, a₂, rfl, hf, ha⟩ | ⟨A', b₀, b₂, a₂, heq, rfl, hb, ha⟩ |
       ⟨c, ls, as, args', heq, -, -⟩

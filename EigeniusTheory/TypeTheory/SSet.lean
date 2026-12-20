@@ -73,6 +73,36 @@ theorem range_mem (hV : IsGrothendieck V) {x : ZFSet.{u}} (f : x → ZFSet.{u}) 
   obtain ⟨y, rfl⟩ := ZFSet.mem_range.1 hz
   exact ZFSet.mem_iUnion.2 ⟨y, ZFSet.mem_singleton.2 rfl⟩
 
+/-- Binary union of elements of a Grothendieck universe lies in the universe. -/
+theorem binUnion_mem (hV : IsGrothendieck V) {x y : ZFSet.{u}} (hx : x ∈ V) (hy : y ∈ V) :
+    x ∪ y ∈ V := by
+  refine hV.mem_of_subset (hV.iUnion_mem (fun z : ({x, y} : ZFSet.{u}) ↦ z.1)
+    (hV.pair_mem hx hy) fun z ↦ by
+      rcases ZFSet.mem_pair.1 z.2 with h | h <;> rw [h] <;> assumption) ?_
+  intro z hz
+  rcases ZFSet.mem_union.1 hz with hzx | hzy
+  · exact ZFSet.mem_iUnion.2 ⟨⟨x, ZFSet.mem_pair.2 (Or.inl rfl)⟩, hzx⟩
+  · exact ZFSet.mem_iUnion.2 ⟨⟨y, ZFSet.mem_pair.2 (Or.inr rfl)⟩, hzy⟩
+
+/-- Every Grothendieck universe contains the finite von Neumann ordinals, i.e., `ω ⊆ V`. -/
+theorem omega_subset (hV : IsGrothendieck V) : ZFSet.omega.{u} ⊆ V := by
+  intro x hx
+  induction x using Quotient.inductionOn with
+  | h y =>
+    obtain ⟨⟨n⟩, hn⟩ := hx
+    rw [show (⟦y⟧ : ZFSet.{u}) = ZFSet.mk (PSet.ofNat n) from ZFSet.sound hn]
+    clear hn
+    induction n with
+    | zero => exact hV.empty_mem
+    | succ n ih =>
+      have hins : (ZFSet.mk (PSet.ofNat (n + 1)) : ZFSet.{u}) =
+          {ZFSet.mk (PSet.ofNat n)} ∪ ZFSet.mk (PSet.ofNat n) := by
+        show insert (ZFSet.mk (PSet.ofNat n)) (ZFSet.mk (PSet.ofNat n)) = _
+        ext z
+        simp only [ZFSet.mem_insert_iff, ZFSet.mem_union, ZFSet.mem_singleton]
+      rw [hins]
+      exact hV.binUnion_mem (hV.singleton_mem ih) ih
+
 end IsGrothendieck
 
 namespace SSet
@@ -125,6 +155,110 @@ noncomputable def ident (a b : ZFSet.{u}) : ZFSet.{u} :=
 noncomputable def sortVal (V : Nat → ZFSet.{u}) : Nat → ZFSet.{u}
   | 0 => ({∅} : ZFSet.{u}).powerset
   | n + 1 => V n
+
+/-! ### Record types and values -/
+
+/-- The finite von Neumann ordinal `n` in `ZFSet`. -/
+def vnNat : Nat → ZFSet.{u}
+  | 0 => ∅
+  | n + 1 => {vnNat n} ∪ vnNat n
+
+theorem vnNat_mem_of_lt {m n : Nat} (h : m < n) : vnNat.{u} m ∈ vnNat n := by
+  induction n with
+  | zero => omega
+  | succ n ih =>
+    simp only [vnNat, ZFSet.mem_union, ZFSet.mem_singleton]
+    rcases Nat.lt_succ_iff_lt_or_eq.1 h with hlt | rfl
+    · exact Or.inr (ih hlt)
+    · exact Or.inl rfl
+
+theorem vnNat_injective : Function.Injective vnNat.{u} := by
+  intro m n h
+  rcases lt_trichotomy m n with hlt | rfl | hgt
+  · have hmem : vnNat.{u} m ∈ vnNat n := vnNat_mem_of_lt hlt
+    rw [h] at hmem
+    exact (ZFSet.mem_irrefl _ hmem).elim
+  · rfl
+  · have hmem : vnNat.{u} n ∈ vnNat m := vnNat_mem_of_lt hgt
+    rw [← h] at hmem
+    exact (ZFSet.mem_irrefl _ hmem).elim
+
+theorem vnNat_eq_ofNat : ∀ n : Nat, vnNat.{u} n = ZFSet.mk (PSet.ofNat n)
+  | 0 => rfl
+  | n + 1 => by
+    rw [vnNat, vnNat_eq_ofNat n]
+    show _ = insert (ZFSet.mk (PSet.ofNat n)) (ZFSet.mk (PSet.ofNat n))
+    ext z
+    simp only [ZFSet.mem_union, ZFSet.mem_singleton, ZFSet.mem_insert_iff]
+
+theorem vnNat_mem_omega (n : Nat) : vnNat.{u} n ∈ ZFSet.omega.{u} := by
+  rw [vnNat_eq_ofNat]
+  exact ⟨⟨n⟩, PSet.Equiv.refl _⟩
+
+/-- Injective encoding of lists of natural numbers into `ℕ`. -/
+def listNatEncode : List Nat → Nat
+  | [] => 0
+  | n :: ns => Nat.pair n (listNatEncode ns) + 1
+
+theorem listNatEncode_injective : Function.Injective listNatEncode := by
+  intro xs ys h
+  induction xs generalizing ys with
+  | nil =>
+    cases ys with
+    | nil => rfl
+    | cons _ _ => simp [listNatEncode] at h
+  | cons x xs ih =>
+    cases ys with
+    | nil => simp [listNatEncode] at h
+    | cons y ys =>
+      simp only [listNatEncode, Nat.succ.injEq] at h
+      have hp := congrArg Nat.unpair h
+      simp only [Nat.unpair_pair, Prod.mk.injEq] at hp
+      rw [hp.1, ih hp.2]
+
+/-- Injective encoding of field labels (`Name`) as elements of `ω`. -/
+def nameCode (l : Name) : ZFSet.{u} :=
+  vnNat (listNatEncode (l.toList.map Char.toNat))
+
+theorem nameCode_injective : Function.Injective nameCode.{u} := by
+  intro l₁ l₂ h
+  have h₁ := listNatEncode_injective (vnNat_injective h)
+  have h₂ : l₁.toList = l₂.toList :=
+    List.map_injective_iff.2 (fun a b hab ↦ Char.ext (UInt32.toNat_inj.1 hab)) h₁
+  have h₃ := congrArg String.ofList h₂
+  simpa only [String.ofList_toList] using h₃
+
+theorem nameCode_mem_omega (l : Name) : nameCode.{u} l ∈ ZFSet.omega.{u} :=
+  vnNat_mem_omega _
+
+/-- Functionality of a set of Kuratowski pairs (a partial map). -/
+def IsFunc (m : ZFSet.{u}) : Prop :=
+  ∀ x y₁ y₂, ZFSet.pair x y₁ ∈ m → ZFSet.pair x y₂ ∈ m → y₁ = y₂
+
+/-- The empty record type over universe `W`: all functional partial maps `ω ⇀ W`. -/
+noncomputable def recEmpty (W : ZFSet.{u}) : ZFSet.{u} :=
+  (sigmaD ZFSet.omega fun _ ↦ W).powerset.sep IsFunc
+
+/-- Dependent record type extension `⟨l : A, F⟩`. -/
+noncomputable def recCons (l : Name) (A : ZFSet.{u}) (F : ZFSet.{u} → ZFSet.{u}) : ZFSet.{u} :=
+  ZFSet.iUnion fun v : A ↦ (F v.1).sep fun m ↦ ZFSet.pair (nameCode l) v.1 ∈ m
+
+/-- The empty record value `⟨⟩`. -/
+def rvalEmpty : ZFSet.{u} := ∅
+
+/-- Record value extension `⟨l = a, r⟩`, overwriting any existing binding at `l` to preserve
+functionality. -/
+noncomputable def rvalCons (l : Name) (a r : ZFSet.{u}) : ZFSet.{u} :=
+  {ZFSet.pair (nameCode l) a} ∪ (r.sep fun p ↦ fst p ≠ nameCode l)
+
+open Classical in
+/-- Field projection `r.l`. -/
+noncomputable def proj (m : ZFSet.{u}) (l : Name) : ZFSet.{u} :=
+  if h : ∃ y, ZFSet.pair (nameCode l) y ∈ m then h.choose else ∅
+
+/-- Record field membership: `m` binds label `l` to `v`. -/
+def HasField (m : ZFSet.{u}) (l : Name) (v : ZFSet.{u}) : Prop :=
+  ZFSet.pair (nameCode l) v ∈ m
 
 /-! ### Their equations -/
 
@@ -230,6 +364,108 @@ theorem sigmaP_ext (A : ZFSet.{u}) (F G : ZFSet.{u} → ZFSet.{u}) (h : ∀ x �
   simp only [mem_sigmaP]
   exact and_congr_right fun _ ↦ exists_congr fun x ↦ and_congr_right fun hx ↦ by rw [h x hx]
 
+theorem mem_recEmpty {W m : ZFSet.{u}} :
+    m ∈ recEmpty W ↔ m ⊆ sigmaD ZFSet.omega (fun _ ↦ W) ∧ IsFunc m := by
+  rw [recEmpty, ZFSet.mem_sep, ZFSet.mem_powerset]
+
+theorem mem_recCons {l : Name} {A : ZFSet.{u}} {F : ZFSet.{u} → ZFSet.{u}} {m : ZFSet.{u}} :
+    m ∈ recCons l A F ↔ ∃ v ∈ A, HasField m l v ∧ m ∈ F v := by
+  simp only [recCons, ZFSet.mem_iUnion, ZFSet.mem_sep, HasField]
+  constructor
+  · rintro ⟨⟨v, hv⟩, hm, hpair⟩
+    exact ⟨v, hv, hpair, hm⟩
+  · rintro ⟨v, hv, hpair, hm⟩
+    exact ⟨⟨v, hv⟩, hm, hpair⟩
+
+theorem recCons_ext (l : Name) (A : ZFSet.{u}) (F G : ZFSet.{u} → ZFSet.{u})
+    (h : ∀ v ∈ A, F v = G v) : recCons l A F = recCons l A G := by
+  ext m
+  simp only [mem_recCons]
+  exact exists_congr fun v ↦ and_congr_right fun hv ↦ and_congr_right fun _ ↦ by rw [h v hv]
+
+theorem pair_mem_rvalCons_eq (l : Name) (a r y : ZFSet.{u}) :
+    ZFSet.pair (nameCode l) y ∈ rvalCons l a r ↔ y = a := by
+  simp only [rvalCons, ZFSet.mem_union, ZFSet.mem_singleton, ZFSet.mem_sep, ZFSet.pair_inj,
+    true_and]
+  constructor
+  · rintro (rfl | ⟨-, hne⟩)
+    · rfl
+    · rw [fst_pair] at hne
+      exact absurd rfl hne
+  · rintro rfl
+    exact Or.inl rfl
+
+theorem pair_mem_rvalCons_ne {k l : Name} (a r y : ZFSet.{u}) (hne : k ≠ l) :
+    ZFSet.pair (nameCode l) y ∈ rvalCons k a r ↔ ZFSet.pair (nameCode l) y ∈ r := by
+  have hnc : nameCode.{u} l ≠ nameCode k := fun h ↦ hne (nameCode_injective h).symm
+  simp only [rvalCons, ZFSet.mem_union, ZFSet.mem_singleton, ZFSet.mem_sep, ZFSet.pair_inj,
+    fst_pair]
+  constructor
+  · rintro (⟨heq, -⟩ | ⟨hr, -⟩)
+    · exact absurd heq hnc
+    · exact hr
+  · intro hr
+    exact Or.inr ⟨hr, hnc⟩
+
+theorem proj_rvalCons_eq (l : Name) (a r : ZFSet.{u}) : proj (rvalCons l a r) l = a := by
+  have h : ∃ y, ZFSet.pair (nameCode l) y ∈ rvalCons l a r :=
+    ⟨a, (pair_mem_rvalCons_eq l a r a).2 rfl⟩
+  rw [proj, dite_eq_left h]
+  exact (pair_mem_rvalCons_eq l a r _).1 h.choose_spec
+
+open Classical in
+theorem proj_rvalCons_ne {k l : Name} (a r : ZFSet.{u}) (hne : k ≠ l) :
+    proj (rvalCons k a r) l = proj r l := by
+  have heq : (fun y ↦ ZFSet.pair (nameCode.{u} l) y ∈ rvalCons k a r) =
+      (fun y ↦ ZFSet.pair (nameCode.{u} l) y ∈ r) :=
+    funext fun y ↦ propext (pair_mem_rvalCons_ne a r y hne)
+  unfold proj
+  change (if h : Exists (fun y ↦ ZFSet.pair (nameCode.{u} l) y ∈ rvalCons k a r) then
+      h.choose else ∅) =
+    if h : Exists (fun y ↦ ZFSet.pair (nameCode.{u} l) y ∈ r) then h.choose else ∅
+  rw [heq]
+
+theorem proj_of_hasField {W m : ZFSet.{u}} {l : Name} {v : ZFSet.{u}} (hm : m ∈ recEmpty W)
+    (hv : HasField m l v) : proj m l = v := by
+  have h : ∃ y, ZFSet.pair (nameCode l) y ∈ m := ⟨v, hv⟩
+  rw [proj, dite_eq_left h]
+  exact (mem_recEmpty.1 hm).2 _ _ _ h.choose_spec hv
+
+theorem rvalEmpty_mem_recEmpty (W : ZFSet.{u}) : rvalEmpty ∈ recEmpty W := by
+  rw [mem_recEmpty]
+  exact ⟨ZFSet.empty_subset _, fun _ _ _ h ↦ absurd h (ZFSet.notMem_empty _)⟩
+
+theorem rvalCons_mem_recEmpty {W : ZFSet.{u}} {l : Name} {a r : ZFSet.{u}} (ha : a ∈ W)
+    (hr : r ∈ recEmpty W) : rvalCons l a r ∈ recEmpty W := by
+  obtain ⟨hrsub, hrfunc⟩ := mem_recEmpty.1 hr
+  rw [mem_recEmpty]
+  refine ⟨fun p hp ↦ ?_, fun x y₁ y₂ h₁ h₂ ↦ ?_⟩
+  · rcases ZFSet.mem_union.1 hp with hp | hp
+    · rw [ZFSet.mem_singleton.1 hp]
+      exact mem_sigmaD.2 ⟨nameCode l, a, rfl, nameCode_mem_omega l, ha⟩
+    · exact hrsub (ZFSet.mem_sep.1 hp).1
+  · rcases ZFSet.mem_union.1 h₁ with h₁ | h₁ <;> rcases ZFSet.mem_union.1 h₂ with h₂ | h₂
+    · rw [ZFSet.mem_singleton] at h₁ h₂
+      exact (ZFSet.pair_inj.1 h₁).2.trans (ZFSet.pair_inj.1 h₂).2.symm
+    · rw [ZFSet.mem_singleton] at h₁
+      obtain ⟨rfl, -⟩ := ZFSet.pair_inj.1 h₁
+      have hne := (ZFSet.mem_sep.1 h₂).2
+      rw [fst_pair] at hne
+      exact absurd rfl hne
+    · rw [ZFSet.mem_singleton] at h₂
+      obtain ⟨rfl, -⟩ := ZFSet.pair_inj.1 h₂
+      have hne := (ZFSet.mem_sep.1 h₁).2
+      rw [fst_pair] at hne
+      exact absurd rfl hne
+    · exact hrfunc x y₁ y₂ (ZFSet.mem_sep.1 h₁).1 (ZFSet.mem_sep.1 h₂).1
+
+theorem recEmpty_mono {W₁ W₂ : ZFSet.{u}} (h : W₁ ⊆ W₂) : recEmpty W₁ ⊆ recEmpty W₂ := by
+  intro m hm
+  obtain ⟨hsub, hfunc⟩ := mem_recEmpty.1 hm
+  refine mem_recEmpty.2 ⟨fun p hp ↦ ?_, hfunc⟩
+  obtain ⟨k, v, rfl, hk, hv⟩ := mem_sigmaD.1 (hsub hp)
+  exact mem_sigmaD.2 ⟨k, v, rfl, hk, h hv⟩
+
 /-! ### The universes -/
 
 section Universes
@@ -248,6 +484,18 @@ theorem piD_mem {A : ZFSet.{u}} {F : ZFSet.{u} → ZFSet.{u}} (hA : A ∈ W)
 
 theorem prop_mem : ({∅} : ZFSet.{u}).powerset ∈ W :=
   hW.powerset_mem (hW.singleton_mem hW.empty_mem)
+
+theorem recEmpty_mem {W₀ : ZFSet.{u}} (hW₀ : IsGrothendieck W₀) (hsub : W₀ ∈ W) :
+    recEmpty W₀ ∈ W := by
+  have hω : ZFSet.omega.{u} ∈ W :=
+    hW.mem_of_subset hsub hW₀.omega_subset
+  have hsig : sigmaD ZFSet.omega (fun _ ↦ W₀) ∈ W :=
+    sigmaD_mem hW hω fun _ _ ↦ hsub
+  exact hW.mem_of_subset (hW.powerset_mem hsig) ZFSet.sep_subset
+
+theorem recCons_mem {l : Name} {A : ZFSet.{u}} {F : ZFSet.{u} → ZFSet.{u}} (hA : A ∈ W)
+    (hF : ∀ v ∈ A, F v ∈ W) : recCons l A F ∈ W :=
+  hW.iUnion_mem _ hA fun v ↦ hW.mem_of_subset (hF v.1 v.2) ZFSet.sep_subset
 
 end Universes
 
@@ -322,6 +570,12 @@ that level lies below `B`, and an element of the next where the next lies below 
   sigmaD := sigmaD
   sigmaP := sigmaP
   ident := ident
+  recEmpty n := recEmpty (V n)
+  recCons := recCons
+  rvalEmpty := rvalEmpty
+  rvalCons := rvalCons
+  proj := proj
+  HasField := HasField
   app_lam := app_lam
   app_lam_dom := app_lam_dom
   lam_ext := lam_ext
@@ -378,6 +632,27 @@ that level lies below `B`, and an element of the next where the next lies below 
   sigmaP_mem _ _ _ _ := ZFSet.mem_powerset.2 ZFSet.sep_subset
   ident_mem _ _ := ZFSet.mem_powerset.2 ZFSet.sep_subset
   El_ident _ _ := Set.ext fun _ ↦ mem_ident
+  proj_rvalCons_eq := proj_rvalCons_eq
+  proj_rvalCons_ne a r hne := proj_rvalCons_ne a r hne
+  hasField_rvalCons_eq l a r := (pair_mem_rvalCons_eq l a r a).2 rfl
+  hasField_rvalCons_ne a r v hne := pair_mem_rvalCons_ne a r v hne
+  proj_of_hasField hm hv := proj_of_hasField hm hv
+  rvalEmpty_mem_recEmpty n := rvalEmpty_mem_recEmpty (V n)
+  rvalCons_mem_recEmpty ha hr := rvalCons_mem_recEmpty ha hr
+  mem_sortVal_of_mem hmn hn hA ha :=
+    (hV _ hn).mem_of_mem (mem_of_mem_sortVal_bound hV hVV hA hmn hn) ha
+  recEmpty_mem n hn :=
+    recEmpty_mem (hV (n + 1) hn) (hV n (lt_of_le_of_lt (by norm_cast; omega) hn)) (hVV n hn)
+  El_recEmpty_mono hmn hn := recEmpty_mono (subset_of_le_bound hV hVV hmn hn)
+  El_recCons _ _ _ := Set.ext fun _ ↦ mem_recCons
+  recCons_ext := recCons_ext
+  recCons_mem l A F m n hA hF hmn hn := by
+    change A ∈ sortVal V m at hA
+    change ∀ v ∈ A, F v ∈ V (n + 1) at hF
+    change recCons l A F ∈ V (n + 1)
+    have hA' : A ∈ V (n + 1) :=
+      mem_of_mem_sortVal_bound hV hVV hA (by omega) hn
+    exact recCons_mem (hV (n + 1) hn) hA' hF
 
 /-- The stratified model structure in `ZFSet` over the universes `V 0 ∈ V 1 ∈ ⋯`, a universe at
 every level. -/

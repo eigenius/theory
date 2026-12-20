@@ -57,6 +57,17 @@ inductive Term where
   | jelim (a C d b p : Term)
   /-- The annotation `(a : A)`. -/
   | ann (a A : Term)
+  /-- The empty record type at level `w` (fields in `Sort (w + 1)`, record type in
+  `Sort (w + 2)`). -/
+  | recEmpty (w : Level)
+  /-- Dependent record type extension `⟨l : A, R⟩`, with `l` bound as `bvar 0` in `R`. -/
+  | recCons (l : Name) (A R : Term)
+  /-- The empty record literal `⟨⟩`. -/
+  | rvalEmpty
+  /-- Record literal extension `⟨l = a, r⟩`. -/
+  | rvalCons (l : Name) (a r : Term)
+  /-- Record projection `r.l`. -/
+  | proj (r : Term) (l : Name)
   deriving DecidableEq, Repr
 
 instance : Inhabited Term := ⟨.sort .zero⟩
@@ -106,6 +117,11 @@ def liftN (n : Nat) : Term → (k : Nat := 0) → Term
   | jelim a C d b p, k =>
     jelim (a.liftN n k) (C.liftN n k) (d.liftN n k) (b.liftN n k) (p.liftN n k)
   | ann a A, k => ann (a.liftN n k) (A.liftN n k)
+  | recEmpty w, _ => recEmpty w
+  | recCons l A R, k => recCons l (A.liftN n k) (R.liftN n (k + 1))
+  | rvalEmpty, _ => rvalEmpty
+  | rvalCons l a r, k => rvalCons l (a.liftN n k) (r.liftN n k)
+  | proj r l, k => proj (r.liftN n k) l
 
 /-- Lift the free variables by one. -/
 abbrev lift : Term → Term :=
@@ -122,7 +138,7 @@ theorem liftN'_liftN' {e : Term} {n1 n2 k1 k2 : Nat} (h1 : k1 ≤ k2) (h2 : k2 �
     · rw [ite_eq_left (Nat.lt_of_lt_of_le h h1)]
     · rw [ite_eq_right (mt (fun h => ?_) h), Nat.add_left_comm]
       exact (Nat.add_lt_add_iff_left ..).1 (Nat.lt_of_lt_of_le h h2)
-  | pi _ _ _ IH2 | lam _ _ _ IH2 | sigma _ _ _ IH2 =>
+  | pi _ _ _ IH2 | lam _ _ _ IH2 | sigma _ _ _ IH2 | recCons _ _ _ _ IH2 =>
     rw [IH2 (Nat.succ_le_succ h1) (Nat.succ_le_succ h2)]
 
 theorem liftN'_liftN_lo (e : Term) (n k : Nat) : liftN n (liftN k e) k = liftN (n + k) e := by
@@ -160,10 +176,10 @@ theorem lift_liftN' (e : Term) (n k : Nat) : lift (liftN n e k) = liftN n (lift 
 /-- `ClosedN e k`: the free variables of `e` are below `k`. -/
 def ClosedN : Term → (k : Nat := 0) → Prop
   | bvar i, k => i < k
-  | sort _, _ | const _ _, _ => True
-  | pi A B, k | lam A B, k | sigma A B, k => A.ClosedN k ∧ B.ClosedN (k + 1)
-  | app f a, k | pair f a, k | ann f a, k => f.ClosedN k ∧ a.ClosedN k
-  | fst p, k | snd p, k | refl p, k => p.ClosedN k
+  | sort _, _ | const _ _, _ | recEmpty _, _ | rvalEmpty, _ => True
+  | pi A B, k | lam A B, k | sigma A B, k | recCons _ A B, k => A.ClosedN k ∧ B.ClosedN (k + 1)
+  | app f a, k | pair f a, k | ann f a, k | rvalCons _ f a, k => f.ClosedN k ∧ a.ClosedN k
+  | fst p, k | snd p, k | refl p, k | proj p _, k => p.ClosedN k
   | ident A a b, k => A.ClosedN k ∧ a.ClosedN k ∧ b.ClosedN k
   | jelim a C d b p, k => a.ClosedN k ∧ C.ClosedN k ∧ d.ClosedN k ∧ b.ClosedN k ∧ p.ClosedN k
 
@@ -174,10 +190,11 @@ abbrev Closed : Term → Prop :=
 theorem ClosedN.mono {e : Term} {k k' : Nat} (h : k ≤ k') (self : ClosedN e k) : ClosedN e k' := by
   induction e generalizing k k' with simp only [ClosedN] at self ⊢
   | bvar i => exact Nat.lt_of_lt_of_le self h
-  | pi _ _ ih1 ih2 | lam _ _ ih1 ih2 | sigma _ _ ih1 ih2 =>
+  | pi _ _ ih1 ih2 | lam _ _ ih1 ih2 | sigma _ _ ih1 ih2 | recCons _ _ _ ih1 ih2 =>
     exact ⟨ih1 h self.1, ih2 (Nat.succ_le_succ h) self.2⟩
-  | app _ _ ih1 ih2 | pair _ _ ih1 ih2 | ann _ _ ih1 ih2 => exact ⟨ih1 h self.1, ih2 h self.2⟩
-  | fst _ ih | snd _ ih | refl _ ih => exact ih h self
+  | app _ _ ih1 ih2 | pair _ _ ih1 ih2 | ann _ _ ih1 ih2 | rvalCons _ _ _ ih1 ih2 =>
+    exact ⟨ih1 h self.1, ih2 h self.2⟩
+  | fst _ ih | snd _ ih | refl _ ih | proj _ _ ih => exact ih h self
   | ident _ _ _ ih1 ih2 ih3 => exact ⟨ih1 h self.1, ih2 h self.2.1, ih3 h self.2.2⟩
   | jelim _ _ _ _ _ ih0 ih1 ih2 ih3 ih4 =>
     exact ⟨ih0 h self.1, ih1 h self.2.1, ih2 h self.2.2.1, ih3 h self.2.2.2.1,
@@ -187,10 +204,11 @@ theorem ClosedN.liftN_eq {e : Term} {k j n : Nat} (self : ClosedN e k) (h : k �
     liftN n e j = e := by
   induction e generalizing k j with (simp [ClosedN] at self; simp [liftN, *])
   | bvar i => exact liftVar_lt (Nat.lt_of_lt_of_le self h)
-  | pi _ _ ih1 ih2 | lam _ _ ih1 ih2 | sigma _ _ ih1 ih2 =>
+  | pi _ _ ih1 ih2 | lam _ _ ih1 ih2 | sigma _ _ ih1 ih2 | recCons _ _ _ ih1 ih2 =>
     exact ⟨ih1 self.1 h, ih2 self.2 (Nat.succ_le_succ h)⟩
-  | app _ _ ih1 ih2 | pair _ _ ih1 ih2 | ann _ _ ih1 ih2 => exact ⟨ih1 self.1 h, ih2 self.2 h⟩
-  | fst _ ih | snd _ ih | refl _ ih => exact ih self h
+  | app _ _ ih1 ih2 | pair _ _ ih1 ih2 | ann _ _ ih1 ih2 | rvalCons _ _ _ ih1 ih2 =>
+    exact ⟨ih1 self.1 h, ih2 self.2 h⟩
+  | fst _ ih | snd _ ih | refl _ ih | proj _ _ ih => exact ih self h
   | ident _ _ _ ih1 ih2 ih3 => exact ⟨ih1 self.1 h, ih2 self.2.1 h, ih3 self.2.2 h⟩
   | jelim _ _ _ _ _ ih0 ih1 ih2 ih3 ih4 =>
     exact ⟨ih0 self.1 h, ih1 self.2.1 h, ih2 self.2.2.1 h, ih3 self.2.2.2.1 h,
@@ -203,7 +221,8 @@ protected theorem ClosedN.liftN {e : Term} {k j n : Nat} (self : ClosedN e k) :
     ClosedN (e.liftN n j) (k + n) := by
   induction e generalizing k j with (simp [ClosedN] at self; simp [Term.liftN, ClosedN, *])
   | bvar i => exact liftVar_lt_add self
-  | pi _ _ _ ih2 | lam _ _ _ ih2 | sigma _ _ _ ih2 => exact Nat.add_right_comm .. ▸ ih2 self.2
+  | pi _ _ _ ih2 | lam _ _ _ ih2 | sigma _ _ _ ih2 | recCons _ _ _ _ ih2 =>
+    exact Nat.add_right_comm .. ▸ ih2 self.2
 
 /-! ### Level substitution in terms -/
 
@@ -224,6 +243,11 @@ def instL (ls : List Level) : Term → Term
   | jelim a C d b p =>
     jelim (a.instL ls) (C.instL ls) (d.instL ls) (b.instL ls) (p.instL ls)
   | ann a A => ann (a.instL ls) (A.instL ls)
+  | recEmpty w => recEmpty (w.inst ls)
+  | recCons l A R => recCons l (A.instL ls) (R.instL ls)
+  | rvalEmpty => rvalEmpty
+  | rvalCons l a r => rvalCons l (a.instL ls) (r.instL ls)
+  | proj r l => proj (r.instL ls) l
 
 theorem ClosedN.instL {ls : List Level} {k : Nat} {e : Term} (h : ClosedN e k) :
     ClosedN (e.instL ls) k := by
@@ -239,12 +263,13 @@ theorem instL_instL {ls ls' : List Level} {e : Term} :
 
 /-- The level parameters of a term are among the `U` in scope. -/
 def LevelWF (U : Nat) : Term → Prop
-  | bvar _ => True
-  | sort ℓ => ℓ.WF U
+  | bvar _ | rvalEmpty => True
+  | sort ℓ | recEmpty ℓ => ℓ.WF U
   | const _ ls => ∀ l ∈ ls, l.WF U
-  | pi e1 e2 | lam e1 e2 | sigma e1 e2 | app e1 e2 | pair e1 e2 | ann e1 e2 =>
+  | pi e1 e2 | lam e1 e2 | sigma e1 e2 | app e1 e2 | pair e1 e2 | ann e1 e2
+  | recCons _ e1 e2 | rvalCons _ e1 e2 =>
     e1.LevelWF U ∧ e2.LevelWF U
-  | fst p | snd p | refl p => p.LevelWF U
+  | fst p | snd p | refl p | proj p _ => p.LevelWF U
   | ident A a b => A.LevelWF U ∧ a.LevelWF U ∧ b.LevelWF U
   | jelim a C d b p =>
     a.LevelWF U ∧ C.LevelWF U ∧ d.LevelWF U ∧ b.LevelWF U ∧ p.LevelWF U
@@ -336,6 +361,11 @@ def inst : Term → Term → (k : Nat := 0) → Term
   | jelim a C d b p, e, k =>
     jelim (a.inst e k) (C.inst e k) (d.inst e k) (b.inst e k) (p.inst e k)
   | ann a A, e, k => ann (a.inst e k) (A.inst e k)
+  | recEmpty w, _, _ => recEmpty w
+  | recCons l A R, e, k => recCons l (A.inst e k) (R.inst e (k + 1))
+  | rvalEmpty, _, _ => rvalEmpty
+  | rvalCons l a r, e, k => rvalCons l (a.inst e k) (r.inst e k)
+  | proj r l, e, k => proj (r.inst e k) l
 
 theorem liftN_instN_lo (n : Nat) (e1 e2 : Term) (j k : Nat) (hj : k ≤ j) :
     liftN n (e1.inst e2 j) k = (liftN n e1 k).inst e2 (n + j) := by
@@ -395,14 +425,14 @@ theorem ClosedN.instN {e a : Term} {k : Nat} : ∀ {j : Nat}, ClosedN e (k + j +
     · simp only [ClosedN]; omega
     · exact ha.liftN
     · simp only [ClosedN]; omega
-  | sort _ | const _ _ => intro j _ _; trivial
-  | pi _ _ ih1 ih2 | lam _ _ ih1 ih2 | sigma _ _ ih1 ih2 =>
+  | sort _ | const _ _ | recEmpty _ | rvalEmpty => intro j _ _; trivial
+  | pi _ _ ih1 ih2 | lam _ _ ih1 ih2 | sigma _ _ ih1 ih2 | recCons _ _ _ ih1 ih2 =>
     intro j he ha
     exact ⟨ih1 he.1 ha, ih2 (j := j + 1) he.2 ha⟩
-  | app _ _ ih1 ih2 | pair _ _ ih1 ih2 | ann _ _ ih1 ih2 =>
+  | app _ _ ih1 ih2 | pair _ _ ih1 ih2 | ann _ _ ih1 ih2 | rvalCons _ _ _ ih1 ih2 =>
     intro j he ha
     exact ⟨ih1 he.1 ha, ih2 he.2 ha⟩
-  | fst _ ih | snd _ ih | refl _ ih =>
+  | fst _ ih | snd _ ih | refl _ ih | proj _ _ ih =>
     intro j he ha
     exact ih he ha
   | ident _ _ _ ih1 ih2 ih3 =>
@@ -453,6 +483,85 @@ theorem inst0_inst_hi (e1 e2 e3 : Term) (j : Nat) :
 theorem instN_bvar0 (e : Term) (k : Nat) : inst (e.liftN 1 (k + 1)) (bvar 0) k = e := by
   induction e generalizing k with simp [liftN, inst, *]
   | bvar i => induction i generalizing k <;> cases k <;> simp [*, lift, liftN]
+
+/-! ### Record helpers -/
+
+/-- Build a record type telescope `⟨ℓ₁ : A₁, …, ℓₙ : Aₙ⟩_w` from its fields in order. -/
+def mkRecTy (w : Level) : List (Name × Term) → Term
+  | [] => recEmpty w
+  | (l, A) :: rest => recCons l A (mkRecTy w rest)
+
+/-- Build a record literal `⟨k₁ = a₁, …, kₙ = aₙ⟩` from its fields in order. -/
+def mkRecVal : List (Name × Term) → Term
+  | [] => rvalEmpty
+  | (l, a) :: rest => rvalCons l a (mkRecVal rest)
+
+/-- The labels bound by a record type telescope. -/
+def recLabels : Term → List Name
+  | recCons l _ R => l :: R.recLabels
+  | _ => []
+
+/-- Decompose a record type into its level and field telescope, if it is one. -/
+def recFields? : Term → Option (Level × List (Name × Term))
+  | recEmpty w => some (w, [])
+  | recCons l A R => (recFields? R).map fun (w, fs) ↦ (w, (l, A) :: fs)
+  | _ => none
+
+/-- Decompose a record literal into its field list, if it is one. -/
+def rvalFields? : Term → Option (List (Name × Term))
+  | rvalEmpty => some []
+  | rvalCons l a r => (rvalFields? r).map fun fs ↦ (l, a) :: fs
+  | _ => none
+
+/-- Look up the value of label `ℓ` in a record literal. -/
+def rvalLookup? (ℓ : Name) : Term → Option Term
+  | rvalCons k a r => if k = ℓ then some a else rvalLookup? ℓ r
+  | _ => none
+
+@[simp] theorem recFields?_mkRecTy (w : Level) (fs : List (Name × Term)) :
+    recFields? (mkRecTy w fs) = some (w, fs) := by
+  induction fs with
+  | nil => rfl
+  | cons p fs ih => simp [mkRecTy, recFields?, ih]
+
+@[simp] theorem rvalFields?_mkRecVal (fs : List (Name × Term)) :
+    rvalFields? (mkRecVal fs) = some fs := by
+  induction fs with
+  | nil => rfl
+  | cons p fs ih => simp [mkRecVal, rvalFields?, ih]
+
+theorem eq_mkRecTy_of_recFields? {t : Term} {w : Level} {fs : List (Name × Term)}
+    (h : recFields? t = some (w, fs)) : t = mkRecTy w fs := by
+  induction t generalizing fs with
+  | recEmpty w' =>
+    simp only [recFields?, Option.some.injEq, Prod.mk.injEq] at h
+    obtain ⟨rfl, rfl⟩ := h
+    rfl
+  | recCons l A R _ ihR =>
+    simp only [recFields?, Option.map_eq_some_iff] at h
+    obtain ⟨⟨w', fs'⟩, hR, heq⟩ := h
+    simp only [Prod.mk.injEq] at heq
+    obtain ⟨rfl, rfl⟩ := heq
+    rw [ihR hR]; rfl
+  | _ => simp [recFields?] at h
+
+theorem eq_mkRecVal_of_rvalFields? {t : Term} {fs : List (Name × Term)}
+    (h : rvalFields? t = some fs) : t = mkRecVal fs := by
+  induction t generalizing fs with
+  | rvalEmpty =>
+    simp only [rvalFields?, Option.some.injEq] at h
+    subst h; rfl
+  | rvalCons l a r _ ihr =>
+    simp only [rvalFields?, Option.map_eq_some_iff] at h
+    obtain ⟨fs', hr, rfl⟩ := h
+    rw [ihr hr]; rfl
+  | _ => simp [rvalFields?] at h
+
+@[simp] theorem recLabels_mkRecTy (w : Level) (fs : List (Name × Term)) :
+    (mkRecTy w fs).recLabels = fs.map Prod.fst := by
+  induction fs with
+  | nil => rfl
+  | cons p fs ih => simp [mkRecTy, recLabels, ih]
 
 end Term
 

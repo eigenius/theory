@@ -230,6 +230,11 @@ theorem inst_liftN_succ_bvar (t : Term) (L : Nat) : ∀ (k : Nat),
   | jelim x C d b p ihx ihC ihd ihb ihp =>
     intro k; simp only [Term.liftN, Term.inst, ihx, ihC, ihd, ihb, ihp]
   | ann a A iha ihA => intro k; simp only [Term.liftN, Term.inst, iha, ihA]
+  | recEmpty _ => intro k; rfl
+  | recCons _ A R ihA ihR => intro k; simp only [Term.liftN, Term.inst, ihA, ihR]
+  | rvalEmpty => intro k; rfl
+  | rvalCons _ a r iha ihr => intro k; simp only [Term.liftN, Term.inst, iha, ihr]
+  | proj r _ ihr => intro k; simp only [Term.liftN, Term.inst, ihr]
 
 /-! ### Instantiating a telescope -/
 

@@ -162,6 +162,50 @@ theorem interp_jelim_eq {E' : Env} {S' : RuleSet} {U' : Nat}
   simp only [interp]
   exact ifProof_congr hP fun _ ↦ hd
 
+theorem interp_recCons_eq {E' : Env} {S' : RuleSet} {U' : Nat}
+    {cv' : Name → (Nat → Nat) → M.Val} {lv' : Nat → Nat}
+    {Γ Γ' : Ctx} {l : Name} {A A' R R' : Term} {ρ ρ' : Nat → M.Val}
+    (hA : M.interp E S U k1 cv lv Γ A ρ = M.interp E' S' U' k1 cv' lv' Γ' A' ρ')
+    (hR : ∀ v, M.interp E S U k1 cv lv (A :: Γ) R (SemEnv.push ρ v) =
+      M.interp E' S' U' k1 cv' lv' (A' :: Γ') R' (SemEnv.push ρ' v)) :
+    M.interp E S U k1 cv lv Γ (.recCons l A R) ρ =
+      M.interp E' S' U' k1 cv' lv' Γ' (.recCons l A' R') ρ' := by
+  simp only [interp]
+  rw [hA]
+  congr 1
+  funext a
+  congr 1
+  exact fam_congr hR
+
+theorem interp_rvalEmpty_eq {E' : Env} {S' : RuleSet} {U' : Nat}
+    {cv' : Name → (Nat → Nat) → M.Val} {lv' : Nat → Nat}
+    {Γ Γ' : Ctx} {ρ ρ' : Nat → M.Val}
+    (hP : KIsProof E S U k1 lv Γ .rvalEmpty ↔ KIsProof E' S' U' k1 lv' Γ' .rvalEmpty) :
+    M.interp E S U k1 cv lv Γ .rvalEmpty ρ = M.interp E' S' U' k1 cv' lv' Γ' .rvalEmpty ρ' := by
+  simp only [interp]
+  exact ifProof_congr hP fun _ ↦ rfl
+
+theorem interp_rvalCons_eq {E' : Env} {S' : RuleSet} {U' : Nat}
+    {cv' : Name → (Nat → Nat) → M.Val} {lv' : Nat → Nat}
+    {Γ Γ' : Ctx} {l : Name} {a a' r r' : Term} {ρ ρ' : Nat → M.Val}
+    (hP : KIsProof E S U k1 lv Γ (.rvalCons l a r) ↔
+      KIsProof E' S' U' k1 lv' Γ' (.rvalCons l a' r'))
+    (ha : M.interp E S U k1 cv lv Γ a ρ = M.interp E' S' U' k1 cv' lv' Γ' a' ρ')
+    (hr : M.interp E S U k1 cv lv Γ r ρ = M.interp E' S' U' k1 cv' lv' Γ' r' ρ') :
+    M.interp E S U k1 cv lv Γ (.rvalCons l a r) ρ =
+      M.interp E' S' U' k1 cv' lv' Γ' (.rvalCons l a' r') ρ' := by
+  simp only [interp]
+  exact ifProof_congr hP fun _ ↦ by rw [ha, hr]
+
+theorem interp_proj_eq {E' : Env} {S' : RuleSet} {U' : Nat}
+    {cv' : Name → (Nat → Nat) → M.Val} {lv' : Nat → Nat}
+    {Γ Γ' : Ctx} {r r' : Term} {l : Name} {ρ ρ' : Nat → M.Val}
+    (hP : KIsProof E S U k1 lv Γ (.proj r l) ↔ KIsProof E' S' U' k1 lv' Γ' (.proj r' l))
+    (hr : M.interp E S U k1 cv lv Γ r ρ = M.interp E' S' U' k1 cv' lv' Γ' r' ρ') :
+    M.interp E S U k1 cv lv Γ (.proj r l) ρ = M.interp E' S' U' k1 cv' lv' Γ' (.proj r' l) ρ' := by
+  simp only [interp]
+  exact ifProof_congr hP fun _ ↦ by rw [hr]
+
 /-! ### The value of a proof -/
 
 section Facts
@@ -188,6 +232,13 @@ theorem interp_proof : ∀ (t : Term) {Γ : Ctx} {ρ : Nat → M.Val} {w : M.Val
   | .pi _ _, _, _, _, hP, _ => (KIsProof.not_pi hE hK hS hL hJ hP).elim
   | .sigma _ _, _, _, _, hP, _ => (KIsProof.not_sigma hE hK hS hL hJ hP).elim
   | .ident _ _ _, _, _, _, hP, _ => (KIsProof.not_ident hE hK hS hL hJ hP).elim
+  | .recEmpty _, _, _, _, hP, _ => (KIsProof.not_recEmpty hE hK hS hL hJ hP).elim
+  | .recCons _ _ _, _, _, _, hP, _ => (KIsProof.not_recCons hE hK hS hL hJ hP).elim
+  | .rvalEmpty, _, _, _, hP, h | .rvalCons _ _ _, _, _, _, hP, h
+  | .proj _ _, _, _, _, hP, h => by
+    simp only [interp, ifProof] at h
+    rw [ite_eq_left hP] at h
+    exact (Option.some.inj h).symm
 
 end Facts
 

@@ -44,7 +44,8 @@ theorem formIdx_erase : ∀ {t : Term}, (∀ a A, t ≠ ann a A) → t.erase.for
   | .ann a A, h => absurd rfl (h a A)
   | .bvar _, _ | .sort _, _ | .const _ _, _ | .pi _ _, _ | .lam _ _, _ | .app _ _, _
   | .sigma _ _, _ | .pair _ _, _ | .fst _, _ | .snd _, _ | .ident _ _ _, _ | .refl _, _
-  | .jelim _ _ _ _ _, _ => rfl
+  | .jelim _ _ _ _ _, _ | .recEmpty _, _ | .recCons _ _ _, _ | .rvalEmpty, _
+  | .rvalCons _ _ _, _ | .proj _ _, _ => rfl
 
 theorem not_ann_of_formIdx {t : Term} (h : t.formIdx ≠ 13) : ∀ a A, t ≠ ann a A := by
   rintro a A rfl

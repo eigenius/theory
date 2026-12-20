@@ -140,6 +140,13 @@ inductive LEquiv : Term → Term → Prop
   | jelim {a a' C C' d d' b b' p p'} : LEquiv a a' → LEquiv C C' → LEquiv d d' →
       LEquiv b b' → LEquiv p p' → LEquiv (jelim a C d b p) (jelim a' C' d' b' p')
   | ann {a a' A A'} : LEquiv a a' → LEquiv A A' → LEquiv (ann a A) (ann a' A')
+  | recEmpty {w w' : Level} : w ≈ w' → LEquiv (recEmpty w) (recEmpty w')
+  | recCons (l : Name) {A A' R R'} : LEquiv A A' → LEquiv R R' →
+      LEquiv (recCons l A R) (recCons l A' R')
+  | rvalEmpty : LEquiv rvalEmpty rvalEmpty
+  | rvalCons (l : Name) {a a' r r'} : LEquiv a a' → LEquiv r r' →
+      LEquiv (rvalCons l a r) (rvalCons l a' r')
+  | proj {r r'} (l : Name) : LEquiv r r' → LEquiv (proj r l) (proj r' l)
 
 namespace LEquiv
 
@@ -158,6 +165,11 @@ theorem refl : ∀ t : Term, LEquiv t t
   | .refl a => .reflC (refl a)
   | .jelim a C d b p => .jelim (refl a) (refl C) (refl d) (refl b) (refl p)
   | .ann a A => .ann (refl a) (refl A)
+  | .recEmpty w => .recEmpty (Setoid.refl w)
+  | .recCons l A R => .recCons l (refl A) (refl R)
+  | .rvalEmpty => .rvalEmpty
+  | .rvalCons l a r => .rvalCons l (refl a) (refl r)
+  | .proj r l => .proj l (refl r)
 
 theorem symm {t t' : Term} (h : LEquiv t t') : LEquiv t' t := by
   induction h with
@@ -175,6 +187,11 @@ theorem symm {t t' : Term} (h : LEquiv t t') : LEquiv t' t := by
   | reflC _ ih => exact .reflC ih
   | jelim _ _ _ _ _ ih₀ ih₁ ih₂ ih₃ ih₄ => exact .jelim ih₀ ih₁ ih₂ ih₃ ih₄
   | ann _ _ ih₁ ih₂ => exact .ann ih₁ ih₂
+  | recEmpty h => exact .recEmpty (Setoid.symm h)
+  | recCons l _ _ ih₁ ih₂ => exact .recCons l ih₁ ih₂
+  | rvalEmpty => exact .rvalEmpty
+  | rvalCons l _ _ ih₁ ih₂ => exact .rvalCons l ih₁ ih₂
+  | proj l _ ih => exact .proj l ih
 
 theorem trans {t₁ t₂ t₃ : Term} (h₁ : LEquiv t₁ t₂) (h₂ : LEquiv t₂ t₃) : LEquiv t₁ t₃ := by
   induction h₁ generalizing t₃ with
@@ -197,6 +214,11 @@ theorem trans {t₁ t₂ t₃ : Term} (h₁ : LEquiv t₁ t₂) (h₂ : LEquiv t
     cases h₂ with
     | jelim ha hC hd hb hp => exact .jelim (ih₀ ha) (ih₁ hC) (ih₂ hd) (ih₃ hb) (ih₄ hp)
   | ann _ _ ih₁ ih₂ => cases h₂ with | ann ha hA => exact .ann (ih₁ ha) (ih₂ hA)
+  | recEmpty h => cases h₂ with | recEmpty h' => exact .recEmpty (Setoid.trans h h')
+  | recCons l _ _ ih₁ ih₂ => cases h₂ with | recCons _ hA hR => exact .recCons l (ih₁ hA) (ih₂ hR)
+  | rvalEmpty => exact h₂
+  | rvalCons l _ _ ih₁ ih₂ => cases h₂ with | rvalCons _ ha hr => exact .rvalCons l (ih₁ ha) (ih₂ hr)
+  | proj l _ ih => cases h₂ with | proj _ hr => exact .proj l (ih hr)
 
 theorem equivalence : Equivalence LEquiv :=
   ⟨refl, symm, trans⟩
@@ -219,6 +241,11 @@ theorem liftN {t t' : Term} (h : LEquiv t t') (n k : Nat) :
   | reflC _ ih => exact .reflC (ih k)
   | jelim _ _ _ _ _ ih₀ ih₁ ih₂ ih₃ ih₄ => exact .jelim (ih₀ k) (ih₁ k) (ih₂ k) (ih₃ k) (ih₄ k)
   | ann _ _ ih₁ ih₂ => exact .ann (ih₁ k) (ih₂ k)
+  | recEmpty h => exact .recEmpty h
+  | recCons l _ _ ih₁ ih₂ => exact .recCons l (ih₁ k) (ih₂ (k + 1))
+  | rvalEmpty => exact .rvalEmpty
+  | rvalCons l _ _ ih₁ ih₂ => exact .rvalCons l (ih₁ k) (ih₂ k)
+  | proj l _ ih => exact .proj l (ih k)
 
 /-- Level equivalence is closed under substitution. -/
 theorem inst {t t' a a' : Term} (h : LEquiv t t') (ha : LEquiv a a') (k : Nat) :
@@ -243,6 +270,11 @@ theorem inst {t t' a a' : Term} (h : LEquiv t t') (ha : LEquiv a a') (k : Nat) :
   | reflC _ ih => exact .reflC (ih k)
   | jelim _ _ _ _ _ ih₀ ih₁ ih₂ ih₃ ih₄ => exact .jelim (ih₀ k) (ih₁ k) (ih₂ k) (ih₃ k) (ih₄ k)
   | ann _ _ ih₁ ih₂ => exact .ann (ih₁ k) (ih₂ k)
+  | recEmpty h => exact .recEmpty h
+  | recCons l _ _ ih₁ ih₂ => exact .recCons l (ih₁ k) (ih₂ (k + 1))
+  | rvalEmpty => exact .rvalEmpty
+  | rvalCons l _ _ ih₁ ih₂ => exact .rvalCons l (ih₁ k) (ih₂ k)
+  | proj l _ ih => exact .proj l (ih k)
 
 /-- Level equivalence is closed under level substitution. -/
 theorem instL {t t' : Term} (h : LEquiv t t') (ls : List Level) :
@@ -262,6 +294,11 @@ theorem instL {t t' : Term} (h : LEquiv t t') (ls : List Level) :
   | reflC _ ih => exact .reflC ih
   | jelim _ _ _ _ _ ih₀ ih₁ ih₂ ih₃ ih₄ => exact .jelim ih₀ ih₁ ih₂ ih₃ ih₄
   | ann _ _ ih₁ ih₂ => exact .ann ih₁ ih₂
+  | recEmpty h => exact .recEmpty (Level.inst_congr h ls)
+  | recCons l _ _ ih₁ ih₂ => exact .recCons l ih₁ ih₂
+  | rvalEmpty => exact .rvalEmpty
+  | rvalCons l _ _ ih₁ ih₂ => exact .rvalCons l ih₁ ih₂
+  | proj l _ ih => exact .proj l ih
 
 /-- Level equivalence is a congruence in the substituted levels. -/
 theorem instL_congr_subst {ls ls' : List Level} (h : Pointwise (· ≈ ·) ls ls') :
@@ -283,6 +320,11 @@ theorem instL_congr_subst {ls ls' : List Level} (h : Pointwise (· ≈ ·) ls ls
   | .jelim a C d b p => .jelim (instL_congr_subst h a) (instL_congr_subst h C)
       (instL_congr_subst h d) (instL_congr_subst h b) (instL_congr_subst h p)
   | .ann a A => .ann (instL_congr_subst h a) (instL_congr_subst h A)
+  | .recEmpty w => .recEmpty (Level.inst_congr_subst h.1 h.2 w)
+  | .recCons l A R => .recCons l (instL_congr_subst h A) (instL_congr_subst h R)
+  | .rvalEmpty => .rvalEmpty
+  | .rvalCons l a r => .rvalCons l (instL_congr_subst h a) (instL_congr_subst h r)
+  | .proj r l => .proj l (instL_congr_subst h r)
 
 /-- Level equivalence is a congruence for level substitution in both arguments. -/
 theorem instL_congr {t t' : Term} (h : LEquiv t t') {ls ls' : List Level}
@@ -329,6 +371,13 @@ def lequivBool : Term → Term → Bool
   | .jelim a C d b p, .jelim a' C' d' b' p' =>
     lequivBool a a' && lequivBool C C' && lequivBool d d' && lequivBool b b' && lequivBool p p'
   | .ann a A, .ann a' A' => lequivBool a a' && lequivBool A A'
+  | .recEmpty w, .recEmpty w' => decide (w ≈ w')
+  | .recCons l A R, .recCons l' A' R' =>
+    decide (l = l') && lequivBool A A' && lequivBool R R'
+  | .rvalEmpty, .rvalEmpty => true
+  | .rvalCons l a r, .rvalCons l' a' r' =>
+    decide (l = l') && lequivBool a a' && lequivBool r r'
+  | .proj r l, .proj r' l' => decide (l = l') && lequivBool r r'
   | _, _ => false
 
 theorem lequiv_of_lequivBool {t t' : Term} (h : lequivBool t t' = true) : LEquiv t t' := by
@@ -376,6 +425,24 @@ theorem lequiv_of_lequivBool {t t' : Term} (h : lequivBool t t' = true) : LEquiv
   | ann a A iha ihA =>
     cases t' <;> simp only [lequivBool, Bool.and_eq_true, Bool.false_eq_true] at h
     exact .ann (iha h.1) (ihA h.2)
+  | recEmpty w =>
+    cases t' <;> simp only [lequivBool, decide_eq_true_eq, Bool.false_eq_true] at h
+    exact .recEmpty h
+  | recCons l A R ihA ihR =>
+    cases t' <;> simp only [lequivBool, Bool.and_eq_true, decide_eq_true_eq,
+      Bool.false_eq_true] at h
+    exact h.1.1 ▸ .recCons l (ihA h.1.2) (ihR h.2)
+  | rvalEmpty =>
+    cases t' <;> simp only [lequivBool, Bool.false_eq_true] at h
+    exact .rvalEmpty
+  | rvalCons l a r iha ihr =>
+    cases t' <;> simp only [lequivBool, Bool.and_eq_true, decide_eq_true_eq,
+      Bool.false_eq_true] at h
+    exact h.1.1 ▸ .rvalCons l (iha h.1.2) (ihr h.2)
+  | proj r l ihr =>
+    cases t' <;> simp only [lequivBool, Bool.and_eq_true, decide_eq_true_eq,
+      Bool.false_eq_true] at h
+    exact h.1 ▸ .proj l (ihr h.2)
 
 theorem lequivBool_of_lequiv {t t' : Term} (h : LEquiv t t') : lequivBool t t' = true := by
   induction h with
@@ -385,6 +452,17 @@ theorem lequivBool_of_lequiv {t t' : Term} (h : LEquiv t t') : lequivBool t t' =
     unfold lequivBool
     rw [decide_eq_true rfl, Bool.true_and]
     exact decide_eq_true h
+  | recEmpty h => exact decide_eq_true h
+  | recCons _ _ _ ih₁ ih₂ =>
+    unfold lequivBool
+    rw [decide_eq_true rfl, Bool.true_and, ih₁, ih₂]; rfl
+  | rvalEmpty => rfl
+  | rvalCons _ _ _ ih₁ ih₂ =>
+    unfold lequivBool
+    rw [decide_eq_true rfl, Bool.true_and, ih₁, ih₂]; rfl
+  | proj _ _ ih =>
+    unfold lequivBool
+    rw [decide_eq_true rfl, Bool.true_and, ih]
   | _ => simp only [lequivBool, Bool.and_eq_true, true_and, *]
 
 theorem lequivBool_eq_true {t t' : Term} : lequivBool t t' = true ↔ LEquiv t t' :=
@@ -396,12 +474,15 @@ instance LEquiv.decidable : DecidableRel LEquiv :=
 
 /-! ### Head formers -/
 
-/-- The head former of a type: a universe, `Π`, `Σ`, `Id`, or an applied constant. -/
+/-- The head former of a type: a universe, `Π`, `Σ`, `Id`, a record type, or an applied
+constant. -/
 inductive Head where
   | sort
   | pi
   | sigma
   | ident
+  | recEmpty
+  | recCons (l : Name)
   | const (c : Name)
   deriving DecidableEq
 
@@ -417,6 +498,8 @@ def head? : Term → Option Head
   | .pi _ _ => some .pi
   | .sigma _ _ => some .sigma
   | .ident _ _ _ => some .ident
+  | .recEmpty _ => some .recEmpty
+  | .recCons l _ _ => some (.recCons l)
   | .const c _ => some (.const c)
   | .app f _ => Head.constOnly (head? f)
   | _ => none
@@ -468,6 +551,29 @@ theorem exists_of_head?_ident {t : Term} (h : head? t = some .ident) :
     ∃ A a b, t = ident A a b := by
   cases t with
   | ident A a b => exact ⟨A, a, b, rfl⟩
+  | app f a =>
+    simp only [head?] at h
+    obtain ⟨c, hc, -⟩ := Head.constOnly_eq_some h
+    cases hc
+  | _ => simp [head?] at h
+
+theorem exists_of_head?_recEmpty {t : Term} (h : head? t = some .recEmpty) :
+    ∃ w, t = recEmpty w := by
+  cases t with
+  | recEmpty w => exact ⟨w, rfl⟩
+  | app f a =>
+    simp only [head?] at h
+    obtain ⟨c, hc, -⟩ := Head.constOnly_eq_some h
+    cases hc
+  | _ => simp [head?] at h
+
+theorem exists_of_head?_recCons {t : Term} {l : Name} (h : head? t = some (.recCons l)) :
+    ∃ A R, t = recCons l A R := by
+  cases t with
+  | recCons l' A R =>
+    simp only [head?, Option.some.injEq, Head.recCons.injEq] at h
+    subst h
+    exact ⟨A, R, rfl⟩
   | app f a =>
     simp only [head?] at h
     obtain ⟨c, hc, -⟩ := Head.constOnly_eq_some h
@@ -542,6 +648,16 @@ theorem Red.lequiv (hL : S.LevelCompat) {a b a' : Term} (h : S.Red a b) (ha : LE
     | jelim ha₀ hC hd hb hp =>
       cases hp with
       | reflC ha => exact ⟨_, .jRefl _ _ _ _ _, hd⟩
+  | projHit l a r =>
+    cases ha with
+    | proj _ hr =>
+      cases hr with
+      | rvalCons _ ha hr => exact ⟨_, .projHit l _ _, ha⟩
+  | projMiss hne a r =>
+    cases ha with
+    | proj _ hr =>
+      cases hr with
+      | rvalCons _ ha hr => exact ⟨_, .projMiss hne _ _, .proj _ hr⟩
   | rule hR =>
     obtain ⟨u', hR', hu⟩ := hL hR ha
     exact ⟨u', .rule hR', hu⟩
@@ -660,6 +776,31 @@ theorem Red.lequiv (hL : S.LevelCompat) {a b a' : Term} (h : S.Red a b) (ha : LE
     | ann ha hA =>
       obtain ⟨_, h, h'⟩ := ih hA
       exact ⟨_, .ann₂ h, .ann ha h'⟩
+  | recCons₁ _ ih =>
+    cases ha with
+    | recCons _ hA hR =>
+      obtain ⟨_, h, h'⟩ := ih hA
+      exact ⟨_, .recCons₁ h, .recCons _ h' hR⟩
+  | recCons₂ _ ih =>
+    cases ha with
+    | recCons _ hA hR =>
+      obtain ⟨_, h, h'⟩ := ih hR
+      exact ⟨_, .recCons₂ h, .recCons _ hA h'⟩
+  | rvalCons₁ _ ih =>
+    cases ha with
+    | rvalCons _ ha hr =>
+      obtain ⟨_, h, h'⟩ := ih ha
+      exact ⟨_, .rvalCons₁ h, .rvalCons _ h' hr⟩
+  | rvalCons₂ _ ih =>
+    cases ha with
+    | rvalCons _ ha hr =>
+      obtain ⟨_, h, h'⟩ := ih hr
+      exact ⟨_, .rvalCons₂ h, .rvalCons _ ha h'⟩
+  | proj₁ _ ih =>
+    cases ha with
+    | proj _ hr =>
+      obtain ⟨_, h, h'⟩ := ih hr
+      exact ⟨_, .proj₁ h, .proj _ h'⟩
 
 /-- Level equivalence commutes with many-step reduction. -/
 theorem RedStar.lequiv (hL : S.LevelCompat) {a b a' : Term} (h : S.RedStar a b)
@@ -751,6 +892,40 @@ theorem RedStar.ident_inv {A a b t : Term} (h : S.RedStar (Term.ident A a b) t) 
     exact ⟨A'', a'', b'', rfl, hA.trans hA'.toRedStar, ha.trans ha'.toRedStar,
       hb.trans hb'.toRedStar⟩
 
+theorem RedStar.recEmpty_inv {w : Level} {t : Term} (h : S.RedStar (Term.recEmpty w) t) :
+    t = Term.recEmpty w := by
+  rw [RedStar.iff_parStar] at h
+  induction h with
+  | refl => rfl
+  | tail _ hp ih => subst ih; exact hp.recEmpty_inv
+
+theorem RedStar.recCons_inv {l : Name} {A R t : Term} (h : S.RedStar (Term.recCons l A R) t) :
+    ∃ A' R', t = Term.recCons l A' R' ∧ S.RedStar A A' ∧ S.RedStar R R' := by
+  rw [RedStar.iff_parStar] at h
+  induction h with
+  | refl => exact ⟨A, R, rfl, ReflTransGen.refl, ReflTransGen.refl⟩
+  | tail _ hp ih =>
+    obtain ⟨A', R', rfl, hA, hR⟩ := ih
+    obtain ⟨A'', R'', rfl, hA', hR'⟩ := hp.recCons_inv
+    exact ⟨A'', R'', rfl, hA.trans hA'.toRedStar, hR.trans hR'.toRedStar⟩
+
+theorem RedStar.rvalEmpty_inv {t : Term} (h : S.RedStar Term.rvalEmpty t) :
+    t = Term.rvalEmpty := by
+  rw [RedStar.iff_parStar] at h
+  induction h with
+  | refl => rfl
+  | tail _ hp ih => subst ih; exact hp.rvalEmpty_inv
+
+theorem RedStar.rvalCons_inv {l : Name} {a r t : Term} (h : S.RedStar (Term.rvalCons l a r) t) :
+    ∃ a' r', t = Term.rvalCons l a' r' ∧ S.RedStar a a' ∧ S.RedStar r r' := by
+  rw [RedStar.iff_parStar] at h
+  induction h with
+  | refl => exact ⟨a, r, rfl, ReflTransGen.refl, ReflTransGen.refl⟩
+  | tail _ hp ih =>
+    obtain ⟨a', r', rfl, ha, hr⟩ := ih
+    obtain ⟨a'', r'', rfl, ha', hr'⟩ := hp.rvalCons_inv
+    exact ⟨a'', r'', rfl, ha.trans ha'.toRedStar, hr.trans hr'.toRedStar⟩
+
 /-- A parallel reduct of a constant application on which no rule can fire, because the constant
 has no rule or its arity exceeds the number of arguments, is a constant application with
 parallel-reduced arguments. -/
@@ -820,6 +995,14 @@ theorem RedStar.head?_eq {a a' : Term} {hd : Head} (h : S.RedStar a a') (ha : he
   | ident =>
     obtain ⟨A, a, b, rfl⟩ := exists_of_head?_ident ha
     obtain ⟨A', a', b', rfl, -, -, -⟩ := RedStar.ident_inv h
+    rfl
+  | recEmpty =>
+    obtain ⟨w, rfl⟩ := exists_of_head?_recEmpty ha
+    obtain rfl := RedStar.recEmpty_inv h
+    rfl
+  | recCons l =>
+    obtain ⟨A, R, rfl⟩ := exists_of_head?_recCons ha
+    obtain ⟨A', R', rfl, -, -⟩ := RedStar.recCons_inv h
     rfl
   | const c =>
     obtain ⟨ls, args, rfl⟩ := exists_of_head?_const ha
@@ -943,6 +1126,27 @@ theorem ann {a a' A A' : Term} (h₁ : S.DefEq a a') (h₂ : S.DefEq A A') :
   obtain ⟨A₁, A₂, hA₁, hA₂, hA⟩ := h₂
   exact ⟨_, _, RedStar.ann ha₁ hA₁, RedStar.ann ha₂ hA₂, .ann ha hA⟩
 
+theorem recEmpty {w w' : Level} (h : w ≈ w') :
+    S.DefEq (Term.recEmpty w) (Term.recEmpty w') :=
+  of_lequiv (.recEmpty h)
+
+theorem recCons (l : Name) {A A' R R' : Term} (h₁ : S.DefEq A A') (h₂ : S.DefEq R R') :
+    S.DefEq (Term.recCons l A R) (Term.recCons l A' R') := by
+  obtain ⟨A₁, A₂, hA₁, hA₂, hA⟩ := h₁
+  obtain ⟨R₁, R₂, hR₁, hR₂, hR⟩ := h₂
+  exact ⟨_, _, RedStar.recCons hA₁ hR₁, RedStar.recCons hA₂ hR₂, .recCons l hA hR⟩
+
+theorem rvalCons (l : Name) {a a' r r' : Term} (h₁ : S.DefEq a a') (h₂ : S.DefEq r r') :
+    S.DefEq (Term.rvalCons l a r) (Term.rvalCons l a' r') := by
+  obtain ⟨a₁, a₂, ha₁, ha₂, ha⟩ := h₁
+  obtain ⟨r₁, r₂, hr₁, hr₂, hr⟩ := h₂
+  exact ⟨_, _, RedStar.rvalCons ha₁ hr₁, RedStar.rvalCons ha₂ hr₂, .rvalCons l ha hr⟩
+
+theorem proj {r r' : Term} (l : Name) (h : S.DefEq r r') :
+    S.DefEq (Term.proj r l) (Term.proj r' l) := by
+  obtain ⟨r₁, r₂, hr₁, hr₂, hr⟩ := h
+  exact ⟨_, _, RedStar.proj hr₁, RedStar.proj hr₂, .proj l hr⟩
+
 /-- Closure under application spines. -/
 theorem mkApp {f f' : Term} (hf : S.DefEq f f') : ∀ {as as' : List Term},
     Pointwise S.DefEq as as' → S.DefEq (Term.mkApp f as) (Term.mkApp f' as') := by
@@ -1041,6 +1245,26 @@ theorem sort_inj {ℓ ℓ' : Level} (h : S.DefEq (Term.sort ℓ) (Term.sort ℓ'
   obtain rfl := RedStar.sort_inv h₂
   cases ht with
   | sort h => exact h
+
+/-- Two empty record types are definitionally equal only at equivalent levels. -/
+theorem recEmpty_inj {w w' : Level} (h : S.DefEq (Term.recEmpty w) (Term.recEmpty w')) :
+    w ≈ w' := by
+  obtain ⟨t, t', h₁, h₂, ht⟩ := h
+  obtain rfl := RedStar.recEmpty_inv h₁
+  obtain rfl := RedStar.recEmpty_inv h₂
+  cases ht with
+  | recEmpty h => exact h
+
+/-- Two record cons types are definitionally equal only if their labels agree and their field
+types and tails are definitionally equal. -/
+theorem recCons_inj {l l' : Name} {A A' R R' : Term}
+    (h : S.DefEq (Term.recCons l A R) (Term.recCons l' A' R')) :
+    l = l' ∧ S.DefEq A A' ∧ S.DefEq R R' := by
+  obtain ⟨t, t', h₁, h₂, ht⟩ := h
+  obtain ⟨A₁, R₁, rfl, hA₁, hR₁⟩ := RedStar.recCons_inv h₁
+  obtain ⟨A₂, R₂, rfl, hA₂, hR₂⟩ := RedStar.recCons_inv h₂
+  cases ht with
+  | recCons _ hA hR => exact ⟨rfl, ⟨_, _, hA₁, hA₂, hA⟩, ⟨_, _, hR₁, hR₂, hR⟩⟩
 
 /-- Separation: definitionally equal terms with head formers have the same head former, for
 heads that are universes, `Π`, `Σ`, `Id`, or constants without rules. -/

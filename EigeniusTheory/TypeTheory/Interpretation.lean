@@ -145,6 +145,11 @@ def interp (cv : Name → (Nat → Nat) → M.Val) (lv : Nat → Nat) : Term →
   | .refl _, _ => M.empty
   | .jelim _ _ d _ _, ρ => interp cv lv d ρ
   | .ann a _, ρ => interp cv lv a ρ
+  | .recEmpty w, _ => M.recEmpty (w.eval lv)
+  | .recCons l A R, ρ => M.recCons l (interp cv lv A ρ) fun v ↦ interp cv lv R (SemEnv.push ρ v)
+  | .rvalEmpty, _ => M.rvalEmpty
+  | .rvalCons l a r, ρ => M.rvalCons l (interp cv lv a ρ) (interp cv lv r ρ)
+  | .proj r l, ρ => M.proj (interp cv lv r ρ) l
 
 variable (cv : Name → (Nat → Nat) → M.Val) (lv : Nat → Nat)
 
@@ -197,6 +202,20 @@ theorem interp_liftN (n : Nat) :
   | .ann a A, k, ρ => by
     simp only [liftN, interp]
     rw [interp_liftN n a k ρ]
+  | .recEmpty _, _, _ => rfl
+  | .recCons _ A R, k, ρ => by
+    simp only [liftN, interp]
+    rw [interp_liftN n A k ρ]
+    congr 1
+    funext v
+    rw [interp_liftN n R (k + 1) (SemEnv.push ρ v), SemEnv.liftEnv_push]
+  | .rvalEmpty, _, _ => rfl
+  | .rvalCons _ a r, k, ρ => by
+    simp only [liftN, interp]
+    rw [interp_liftN n a k ρ, interp_liftN n r k ρ]
+  | .proj r _, k, ρ => by
+    simp only [liftN, interp]
+    rw [interp_liftN n r k ρ]
 
 /-- The value of a term lifted by one over an extended environment is its value in the
 original environment. -/
@@ -259,6 +278,20 @@ theorem interp_inst (e : Term) :
   | .ann a A, k, ρ => by
     simp only [inst, interp]
     rw [interp_inst e a k ρ]
+  | .recEmpty _, _, _ => rfl
+  | .recCons _ A R, k, ρ => by
+    simp only [inst, interp]
+    rw [interp_inst e A k ρ]
+    congr 1
+    funext v
+    rw [interp_inst e R (k + 1) (SemEnv.push ρ v), SemEnv.dropEnv_succ_push, SemEnv.instEnv_push]
+  | .rvalEmpty, _, _ => rfl
+  | .rvalCons _ a r, k, ρ => by
+    simp only [inst, interp]
+    rw [interp_inst e a k ρ, interp_inst e r k ρ]
+  | .proj r _, k, ρ => by
+    simp only [inst, interp]
+    rw [interp_inst e r k ρ]
 
 /-- The substitution lemma at the outermost binder: `⟦b[a/x]⟧ρ = ⟦b⟧ρ[x ↦ ⟦a⟧ρ]`. -/
 theorem interp_inst₀ (b a : Term) (ρ : Nat → M.Val) :
@@ -324,6 +357,23 @@ theorem interp_instL (ls : List Level) :
   | .ann a A, ρ => by
     simp only [instL, interp]
     rw [interp_instL ls a ρ]
+  | .recEmpty w, _ => by
+    simp only [instL, interp]
+    rw [Level.eval_inst]
+    rfl
+  | .recCons _ A R, ρ => by
+    simp only [instL, interp]
+    rw [interp_instL ls A ρ]
+    congr 1
+    funext v
+    rw [interp_instL ls R]
+  | .rvalEmpty, _ => rfl
+  | .rvalCons _ a r, ρ => by
+    simp only [instL, interp]
+    rw [interp_instL ls a ρ, interp_instL ls r ρ]
+  | .proj r _, ρ => by
+    simp only [instL, interp]
+    rw [interp_instL ls r ρ]
 
 /-- Level-equivalent lists of levels have one valuation. -/
 theorem levelsVal_congr {ls ls' : List Level} (h : Pointwise (· ≈ ·) ls ls') :
@@ -389,6 +439,22 @@ theorem interp_lequiv {t t' : Term} (h : LEquiv t t') (ρ : Nat → M.Val) :
   | ann _ _ iha _ =>
     simp only [interp]
     exact iha ρ
+  | recEmpty hw =>
+    simp only [interp]
+    rw [Level.equiv_def.mp hw lv]
+  | recCons _ _ _ ihA ihR =>
+    simp only [interp]
+    rw [ihA ρ]
+    congr 1
+    funext v
+    exact ihR _
+  | rvalEmpty => rfl
+  | rvalCons _ _ _ iha ihr =>
+    simp only [interp]
+    rw [iha ρ, ihr ρ]
+  | proj _ _ ihr =>
+    simp only [interp]
+    rw [ihr ρ]
 
 /-- A term and its erasure have one value. -/
 theorem interp_erase : ∀ (t : Term) (ρ : Nat → M.Val), M.interp cv lv t.erase ρ = M.interp cv lv t ρ
@@ -435,6 +501,20 @@ theorem interp_erase : ∀ (t : Term) (ρ : Nat → M.Val), M.interp cv lv t.era
   | .ann a A, ρ => by
     simp only [erase, interp]
     rw [interp_erase a ρ]
+  | .recEmpty _, _ => rfl
+  | .recCons _ A R, ρ => by
+    simp only [erase, interp]
+    rw [interp_erase A ρ]
+    congr 1
+    funext v
+    rw [interp_erase R]
+  | .rvalEmpty, _ => rfl
+  | .rvalCons _ a r, ρ => by
+    simp only [erase, interp]
+    rw [interp_erase a ρ, interp_erase r ρ]
+  | .proj r _, ρ => by
+    simp only [erase, interp]
+    rw [interp_erase r ρ]
 
 end ModelStructure
 

@@ -152,6 +152,10 @@ inductive Red : Term → Term → Prop
   /-- `Id-ι`: `J a C d b (refl a') → d`, the base point, the endpoint, and the argument of
   `refl` matched independently. -/
   | jRefl (a C d b a' : Term) : Red (jelim a C d b (refl a')) d
+  /-- `Rec-β` (hit): `⟨ℓ = a, r⟩.ℓ → a`. -/
+  | projHit (l : Name) (a r : Term) : Red (proj (rvalCons l a r) l) a
+  /-- `Rec-β` (miss): `⟨k = a, r⟩.ℓ → r.ℓ` when `k ≠ ℓ`. -/
+  | projMiss {k l : Name} (hne : k ≠ l) (a r : Term) : Red (proj (rvalCons k a r) l) (proj r l)
   /-- A rule of the environment. -/
   | rule {t u : Term} : S.R t u → Red t u
   | pi₁ {A A' B} : Red A A' → Red (pi A B) (pi A' B)
@@ -177,6 +181,11 @@ inductive Red : Term → Term → Prop
   | jelim₄ {a C d b p p'} : Red p p' → Red (jelim a C d b p) (jelim a C d b p')
   | ann₁ {a a' A} : Red a a' → Red (ann a A) (ann a' A)
   | ann₂ {a A A'} : Red A A' → Red (ann a A) (ann a A')
+  | recCons₁ {l A A' R} : Red A A' → Red (recCons l A R) (recCons l A' R)
+  | recCons₂ {l A R R'} : Red R R' → Red (recCons l A R) (recCons l A R')
+  | rvalCons₁ {l a a' r} : Red a a' → Red (rvalCons l a r) (rvalCons l a' r)
+  | rvalCons₂ {l a r r'} : Red r r' → Red (rvalCons l a r) (rvalCons l a r')
+  | proj₁ {r r' l} : Red r r' → Red (proj r l) (proj r' l)
 
 /-- Many-step reduction `→*`. -/
 abbrev RedStar : Term → Term → Prop :=
@@ -200,12 +209,19 @@ inductive Par : Term → Term → Prop
   | jelim {a a' C C' d d' b b' p p'} : Par a a' → Par C C' → Par d d' → Par b b' → Par p p' →
       Par (jelim a C d b p) (jelim a' C' d' b' p')
   | ann {a a' A A'} : Par a a' → Par A A' → Par (ann a A) (ann a' A')
+  | recEmpty (w : Level) : Par (recEmpty w) (recEmpty w)
+  | recCons {l A A' R R'} : Par A A' → Par R R' → Par (recCons l A R) (recCons l A' R')
+  | rvalEmpty : Par rvalEmpty rvalEmpty
+  | rvalCons {l a a' r r'} : Par a a' → Par r r' → Par (rvalCons l a r) (rvalCons l a' r')
+  | proj {r r' l} : Par r r' → Par (proj r l) (proj r' l)
   /-- `β`, with the body and the argument reduced in parallel. -/
   | beta {A b b' a a'} : Par b b' → Par a a' → Par (app (lam A b) a) (b'.inst a')
   | fstPair {a a' b} : Par a a' → Par (fst (pair a b)) a'
   | sndPair {a b b'} : Par b b' → Par (snd (pair a b)) b'
   | annE {a a' A} : Par a a' → Par (ann a A) a'
   | jRefl {a C d d' b a'} : Par d d' → Par (jelim a C d b (refl a')) d'
+  | projHit {l a a' r} : Par a a' → Par (proj (rvalCons l a r) l) a'
+  | projMiss {k l a r r'} (hne : k ≠ l) : Par r r' → Par (proj (rvalCons k a r) l) (proj r' l)
   /-- A rule of `S` fired after the arguments reduce in parallel. -/
   | rule {c : Name} {ls : List Level} {args args' : List Term} {u' : Term}
       (hlen : args.length = args'.length)
@@ -233,6 +249,11 @@ theorem Par.refl : ∀ t : Term, S.Par t t
   | .jelim a C d b p =>
     .jelim (Par.refl a) (Par.refl C) (Par.refl d) (Par.refl b) (Par.refl p)
   | .ann a A => .ann (Par.refl a) (Par.refl A)
+  | .recEmpty w => .recEmpty w
+  | .recCons _ A R => .recCons (Par.refl A) (Par.refl R)
+  | .rvalEmpty => .rvalEmpty
+  | .rvalCons _ a r => .rvalCons (Par.refl a) (Par.refl r)
+  | .proj r _ => .proj (Par.refl r)
 
 /-- Parallel reduction of a constant application's arguments, as a list predicate. -/
 def ParArgs (S : RuleSet) (args args' : List Term) : Prop :=
@@ -274,6 +295,11 @@ theorem Par.liftN {t t' : Term} (h : S.Par t t') (n k : Nat) :
   | reflC _ ih => exact .reflC (ih k)
   | jelim _ _ _ _ _ ih₀ ih₁ ih₂ ih₃ ih₄ => exact .jelim (ih₀ k) (ih₁ k) (ih₂ k) (ih₃ k) (ih₄ k)
   | ann _ _ ih₁ ih₂ => exact .ann (ih₁ k) (ih₂ k)
+  | recEmpty w => exact .recEmpty w
+  | recCons _ _ ih₁ ih₂ => exact .recCons (ih₁ k) (ih₂ (k + 1))
+  | rvalEmpty => exact .rvalEmpty
+  | rvalCons _ _ ih₁ ih₂ => exact .rvalCons (ih₁ k) (ih₂ k)
+  | proj _ ih => exact .proj (ih k)
   | beta _ _ ih₁ ih₂ =>
     simp only [Term.liftN]
     rw [liftN_inst_hi]
@@ -282,6 +308,8 @@ theorem Par.liftN {t t' : Term} (h : S.Par t t') (n k : Nat) :
   | sndPair _ ih => exact .sndPair (ih k)
   | annE _ ih => exact .annE (ih k)
   | jRefl _ ih => exact .jRefl (ih k)
+  | projHit _ ih => exact .projHit (ih k)
+  | projMiss hne _ ih => exact .projMiss hne (ih k)
   | rule hlen _ hR ih =>
     rename_i c ls args args' u' hargs
     rw [mkApp_liftN]
@@ -315,6 +343,11 @@ theorem Par.inst {t t' a a' : Term} (h : S.Par t t') (ha : S.Par a a') (k : Nat)
   | reflC _ ih => exact .reflC (ih k)
   | jelim _ _ _ _ _ ih₀ ih₁ ih₂ ih₃ ih₄ => exact .jelim (ih₀ k) (ih₁ k) (ih₂ k) (ih₃ k) (ih₄ k)
   | ann _ _ ih₁ ih₂ => exact .ann (ih₁ k) (ih₂ k)
+  | recEmpty w => exact .recEmpty w
+  | recCons _ _ ih₁ ih₂ => exact .recCons (ih₁ k) (ih₂ (k + 1))
+  | rvalEmpty => exact .rvalEmpty
+  | rvalCons _ _ ih₁ ih₂ => exact .rvalCons (ih₁ k) (ih₂ k)
+  | proj _ ih => exact .proj (ih k)
   | beta _ _ ih₁ ih₂ =>
     simp only [Term.inst]
     rw [inst0_inst_hi]
@@ -323,6 +356,8 @@ theorem Par.inst {t t' a a' : Term} (h : S.Par t t') (ha : S.Par a a') (k : Nat)
   | sndPair _ ih => exact .sndPair (ih k)
   | annE _ ih => exact .annE (ih k)
   | jRefl _ ih => exact .jRefl (ih k)
+  | projHit _ ih => exact .projHit (ih k)
+  | projMiss hne _ ih => exact .projMiss hne (ih k)
   | rule hlen _ hR ih =>
     rename_i c ls args args' u' hargs
     rw [mkApp_inst]
@@ -342,6 +377,8 @@ theorem Red.toPar {t u : Term} (h : S.Red t u) : S.Par t u := by
   | sndPair a b => exact .sndPair (Par.refl b)
   | annE a A => exact .annE (Par.refl a)
   | jRefl _ C d b _ => exact .jRefl (Par.refl d)
+  | projHit _ a _ => exact .projHit (Par.refl a)
+  | projMiss hne _ r => exact .projMiss hne (Par.refl r)
   | rule hR =>
     obtain ⟨c, ls, args, rfl, -⟩ := S.shape hR
     exact Par.rule' (ParArgs.refl args) hR
@@ -368,6 +405,11 @@ theorem Red.toPar {t u : Term} (h : S.Red t u) : S.Par t u := by
   | jelim₄ _ ih => exact .jelim (Par.refl _) (Par.refl _) (Par.refl _) (Par.refl _) ih
   | ann₁ _ ih => exact .ann ih (Par.refl _)
   | ann₂ _ ih => exact .ann (Par.refl _) ih
+  | recCons₁ _ ih => exact .recCons ih (Par.refl _)
+  | recCons₂ _ ih => exact .recCons (Par.refl _) ih
+  | rvalCons₁ _ ih => exact .rvalCons ih (Par.refl _)
+  | rvalCons₂ _ ih => exact .rvalCons (Par.refl _) ih
+  | proj₁ _ ih => exact .proj ih
 
 section RedStar
 
@@ -431,6 +473,19 @@ theorem RedStar.ann {a a' A A'} (h₁ : S.RedStar a a') (h₂ : S.RedStar A A') 
   (RedStar.lift₁ (fun a ↦ Term.ann a A) Red.ann₁ h₁).trans
     (RedStar.lift₁ (Term.ann a') Red.ann₂ h₂)
 
+theorem RedStar.recCons {l A A' R R'} (h₁ : S.RedStar A A') (h₂ : S.RedStar R R') :
+    S.RedStar (Term.recCons l A R) (Term.recCons l A' R') :=
+  (RedStar.lift₁ (fun A ↦ Term.recCons l A R) Red.recCons₁ h₁).trans
+    (RedStar.lift₁ (Term.recCons l A') Red.recCons₂ h₂)
+
+theorem RedStar.rvalCons {l a a' r r'} (h₁ : S.RedStar a a') (h₂ : S.RedStar r r') :
+    S.RedStar (Term.rvalCons l a r) (Term.rvalCons l a' r') :=
+  (RedStar.lift₁ (fun a ↦ Term.rvalCons l a r) Red.rvalCons₁ h₁).trans
+    (RedStar.lift₁ (Term.rvalCons l a') Red.rvalCons₂ h₂)
+
+theorem RedStar.proj {r r' l} (h : S.RedStar r r') : S.RedStar (Term.proj r l) (Term.proj r' l) :=
+  RedStar.lift₁ (fun r ↦ Term.proj r l) Red.proj₁ h
+
 /-- Many-step reduction of the head of an application spine. -/
 theorem RedStar.mkAppHead {f f' : Term} (h : S.RedStar f f') (args : List Term) :
     S.RedStar (Term.mkApp f args) (Term.mkApp f' args) := by
@@ -469,6 +524,11 @@ theorem Par.toRedStar {t u : Term} (h : S.Par t u) : S.RedStar t u := by
   | reflC _ ih => exact RedStar.refl' ih
   | jelim _ _ _ _ _ ih₀ ih₁ ih₂ ih₃ ih₄ => exact RedStar.jelim ih₀ ih₁ ih₂ ih₃ ih₄
   | ann _ _ ih₁ ih₂ => exact RedStar.ann ih₁ ih₂
+  | recEmpty _ => exact ReflTransGen.refl
+  | recCons _ _ ih₁ ih₂ => exact RedStar.recCons ih₁ ih₂
+  | rvalEmpty => exact ReflTransGen.refl
+  | rvalCons _ _ ih₁ ih₂ => exact RedStar.rvalCons ih₁ ih₂
+  | proj _ ih => exact RedStar.proj ih
   | beta _ _ ih₁ ih₂ =>
     exact (RedStar.app (RedStar.lam ReflTransGen.refl ih₁) ih₂).tail (Red.beta _ _ _)
   | fstPair _ ih => exact (RedStar.fst (RedStar.pair ih ReflTransGen.refl)).tail (Red.fstPair _ _)
@@ -477,6 +537,10 @@ theorem Par.toRedStar {t u : Term} (h : S.Par t u) : S.RedStar t u := by
   | jRefl _ ih =>
     exact (RedStar.jelim ReflTransGen.refl ReflTransGen.refl ih ReflTransGen.refl
       ReflTransGen.refl).tail (Red.jRefl _ _ _ _ _)
+  | projHit _ ih =>
+    exact (RedStar.proj (RedStar.rvalCons ih ReflTransGen.refl)).tail (Red.projHit _ _ _)
+  | projMiss hne _ ih =>
+    exact (RedStar.proj (RedStar.rvalCons ReflTransGen.refl ih)).tail (Red.projMiss hne _ _)
   | rule hlen _ hR ih => exact (RedStar.mkApp hlen ih).tail (Red.rule hR)
 
 end RedStar

@@ -77,21 +77,36 @@ def formIdx : Term → Nat
   | refl _ => 11
   | jelim _ _ _ _ _ => 12
   | ann _ _ => 13
+  | recEmpty _ => 14
+  | recCons _ _ _ => 15
+  | rvalEmpty => 16
+  | rvalCons _ _ _ => 17
+  | proj _ _ => 18
+
+/-- The label attached to a labeled record former or projection, if any. -/
+def label? : Term → Option Name
+  | recCons l _ _ | rvalCons l _ _ | proj _ l => some l
+  | _ => none
 
 /-- The immediate subterms of a term, in order. -/
 def comps : Term → List Term
-  | bvar _ | sort _ | const _ _ => []
-  | pi A B | lam A B | app A B | sigma A B | pair A B | ann A B => [A, B]
-  | fst p | snd p | refl p => [p]
+  | bvar _ | sort _ | const _ _ | recEmpty _ | rvalEmpty => []
+  | pi A B | lam A B | app A B | sigma A B | pair A B | ann A B
+  | recCons _ A B | rvalCons _ A B => [A, B]
+  | fst p | snd p | refl p | proj p _ => [p]
   | ident A a b => [A, a, b]
   | jelim a C d b p => [a, C, d, b, p]
 
-/-- The data of variables, universes, and constants, compared up to level equivalence; every
-other pair of terms agrees on it. -/
+/-- The data of variables, universes, constants, and record labels/levels, compared up to level
+equivalence; every other pair of terms agrees on it. -/
 def AtomEq : Term → Term → Prop
   | bvar i, bvar j => i = j
   | sort ℓ, sort ℓ' => ℓ ≈ ℓ'
   | const c ls, const c' ls' => c = c' ∧ Pointwise (· ≈ ·) ls ls'
+  | recEmpty w, recEmpty w' => w ≈ w'
+  | recCons l _ _, recCons l' _ _ => l = l'
+  | rvalCons l _ _, rvalCons l' _ _ => l = l'
+  | proj _ l, proj _ l' => l = l'
   | _, _ => True
 
 /-- Atom comparison up to level equivalence is decidable (`prop:mltt-levels`). -/
@@ -110,6 +125,22 @@ instance decidableAtomEq (t u : Term) : Decidable (AtomEq t u) := by
     | const c' ls' =>
       exact inferInstanceAs (Decidable (c = c' ∧ Pointwise (· ≈ · : Level → Level → Prop) ls ls'))
     | _ => exact isTrue trivial
+  | recEmpty w =>
+    cases u with
+    | recEmpty w' => exact inferInstanceAs (Decidable (w ≈ w'))
+    | _ => exact isTrue trivial
+  | recCons l _ _ =>
+    cases u with
+    | recCons l' _ _ => exact inferInstanceAs (Decidable (l = l'))
+    | _ => exact isTrue trivial
+  | rvalCons l _ _ =>
+    cases u with
+    | rvalCons l' _ _ => exact inferInstanceAs (Decidable (l = l'))
+    | _ => exact isTrue trivial
+  | proj _ l =>
+    cases u with
+    | proj _ l' => exact inferInstanceAs (Decidable (l = l'))
+    | _ => exact isTrue trivial
   | _ => exact isTrue (by cases u <;> trivial)
 
 /-- An immediate subterm is smaller. -/
@@ -117,20 +148,25 @@ theorem sizeOf_lt_of_mem_comps {s t : Term} (h : s ∈ t.comps) : sizeOf s < siz
   cases t <;> simp only [comps, List.mem_cons, List.not_mem_nil, or_false] at h <;>
     (try rcases h with rfl | rfl | rfl | rfl | rfl) <;> simp <;> omega
 
-/-- A term without components is a variable, a universe, or a constant. -/
+/-- A term without components is a variable, a universe, a constant, an empty record type, or an
+empty record value. -/
 theorem comps_eq_nil {t : Term} (h : t.comps = []) :
-    (∃ i, t = bvar i) ∨ (∃ ℓ, t = sort ℓ) ∨ ∃ c ls, t = const c ls := by
+    (∃ i, t = bvar i) ∨ (∃ ℓ, t = sort ℓ) ∨ (∃ c ls, t = const c ls) ∨
+      (∃ w, t = recEmpty w) ∨ t = rvalEmpty := by
   cases t <;> simp [comps] at h ⊢
 
-/-- Terms that are not variables, universes, or constants agree on their atoms. -/
-theorem atomEq_of_comps_ne_nil {t u : Term} (h : t.comps ≠ []) : AtomEq t u := by
-  cases t <;> simp [comps] at h <;> cases u <;> trivial
+/-- Terms with components that have the same outermost former and label agree on their atoms. -/
+theorem atomEq_of_comps_ne_nil {t u : Term} (h : t.comps ≠ []) (hf : t.formIdx = u.formIdx)
+    (hl : t.label? = u.label?) : AtomEq t u := by
+  cases t <;> cases u <;> simp only [comps, formIdx, label?, AtomEq] at h hf hl ⊢ <;>
+    first | contradiction | omega | exact Option.some.inj hl
 
-/-- Level equivalence keeps the outermost former, the atoms up to equivalence, and relates the
-components. -/
+/-- Level equivalence keeps the outermost former, the label, the atoms up to equivalence, and
+relates the components. -/
 theorem LEquiv.comps {t u : Term} (h : LEquiv t u) :
-    t.formIdx = u.formIdx ∧ AtomEq t u ∧ List.Forall₂ LEquiv t.comps u.comps := by
-  cases h <;> simp_all [formIdx, AtomEq, Term.comps]
+    t.formIdx = u.formIdx ∧ t.label? = u.label? ∧ AtomEq t u ∧
+      List.Forall₂ LEquiv t.comps u.comps := by
+  cases h <;> simp_all [formIdx, label?, AtomEq, Term.comps]
 
 end Term
 
@@ -140,11 +176,12 @@ variable {S : RuleSet}
 
 /-! ### Weak-head normal forms -/
 
-/-- `u` is a componentwise reduct of `w`: it has the outermost former of `w`, it is `w` when `w`
-is a variable, a universe, or a constant, and each component of `w` reduces to the corresponding
-component of `u`. -/
+/-- `u` is a componentwise reduct of `w`: it has the outermost former and label of `w`, it is `w`
+when `w` has no components, and each component of `w` reduces to the corresponding component of
+`u`. -/
 def CompRed (S : RuleSet) (w u : Term) : Prop :=
-  w.formIdx = u.formIdx ∧ (w.comps = [] → u = w) ∧ List.Forall₂ S.RedStar w.comps u.comps
+  w.formIdx = u.formIdx ∧ w.label? = u.label? ∧ (w.comps = [] → u = w) ∧
+    List.Forall₂ S.RedStar w.comps u.comps
 
 /-- A weak-head normal form, read through `lem:checking-whnf-stable`: every reduct is taken
 componentwise. -/
@@ -152,7 +189,7 @@ def Rigid (S : RuleSet) (w : Term) : Prop :=
   ∀ u, S.RedStar w u → S.CompRed w u
 
 theorem CompRed.refl (w : Term) : S.CompRed w w :=
-  ⟨rfl, fun _ ↦ rfl, List.forall₂_refl' (fun _ ↦ ReflTransGen.refl) _⟩
+  ⟨rfl, rfl, fun _ ↦ rfl, List.forall₂_refl' (fun _ ↦ ReflTransGen.refl) _⟩
 
 /-- A normal form is a weak-head normal form. -/
 theorem Rigid.of_normal {w : Term} (h : ∀ u, ¬ S.Red w u) : S.Rigid w := by
@@ -167,10 +204,12 @@ equal. -/
 theorem Rigid.join {w₁ w₂ : Term} (h₁ : S.Rigid w₁) (h₂ : S.Rigid w₂) (h : S.DefEq w₁ w₂) :
     w₁.formIdx = w₂.formIdx ∧ AtomEq w₁ w₂ ∧ List.Forall₂ S.DefEq w₁.comps w₂.comps := by
   obtain ⟨u₁, u₂, hu₁, hu₂, hu⟩ := h
-  obtain ⟨hf₁, ha₁, hc₁⟩ := h₁ u₁ hu₁
-  obtain ⟨hf₂, ha₂, hc₂⟩ := h₂ u₂ hu₂
-  obtain ⟨hf, ha, hc⟩ := hu.comps
-  refine ⟨hf₁.trans (hf.trans hf₂.symm), ?_, ?_⟩
+  obtain ⟨hf₁, hl₁, ha₁, hc₁⟩ := h₁ u₁ hu₁
+  obtain ⟨hf₂, hl₂, ha₂, hc₂⟩ := h₂ u₂ hu₂
+  obtain ⟨hf, hl, ha, hc⟩ := hu.comps
+  have hfw : w₁.formIdx = w₂.formIdx := hf₁.trans (hf.trans hf₂.symm)
+  have hlw : w₁.label? = w₂.label? := hl₁.trans (hl.trans hl₂.symm)
+  refine ⟨hfw, ?_, ?_⟩
   · by_cases hn : w₁.comps = []
     · have hn₂ : w₂.comps = [] := by
         have := List.forall₂_length_eq hc₁
@@ -180,7 +219,7 @@ theorem Rigid.join {w₁ w₂ : Term} (h₁ : S.Rigid w₁) (h₂ : S.Rigid w₂
         exact List.eq_nil_of_length_eq_zero (by simp_all)
       rw [← ha₁ hn, ← ha₂ hn₂]
       exact ha
-    · exact atomEq_of_comps_ne_nil hn
+    · exact atomEq_of_comps_ne_nil hn hfw hlw
   · exact List.forall₂_zigzag (fun h₁ h₂ h₃ ↦ ⟨_, _, h₁, h₃, h₂⟩) hc₁ hc hc₂
 
 /-- Terms with one outermost former, agreeing atoms, and definitionally equal components are
@@ -188,9 +227,10 @@ definitionally equal (`lem:mltt-confluence`, closure of `≡` under the formers)
 theorem DefEq.of_comps {w₁ w₂ : Term} (hf : w₁.formIdx = w₂.formIdx) (ha : AtomEq w₁ w₂)
     (hc : List.Forall₂ S.DefEq w₁.comps w₂.comps) : S.DefEq w₁ w₂ := by
   cases w₁ <;> cases w₂ <;> simp only [formIdx] at hf <;> (try omega) <;>
-    simp only [AtomEq, comps] at ha hc <;> simp at hc
+    simp only [AtomEq, comps] at ha hc <;> (try simp at hc)
   all_goals first
     | (subst ha; exact DefEq.refl _)
+    | exact DefEq.refl _
     | exact DefEq.sort ha
     | (obtain ⟨rfl, h⟩ := ha; exact DefEq.const _ h)
     | exact DefEq.pi hc.1 hc.2
@@ -204,6 +244,10 @@ theorem DefEq.of_comps {w₁ w₂ : Term} (hf : w₁.formIdx = w₂.formIdx) (ha
     | exact DefEq.reflC hc
     | exact DefEq.jelim hc.1 hc.2.1 hc.2.2.1 hc.2.2.2.1 hc.2.2.2.2
     | exact DefEq.ann hc.1 hc.2
+    | exact DefEq.recEmpty ha
+    | (subst ha; exact DefEq.recCons _ hc.1 hc.2)
+    | (subst ha; exact DefEq.rvalCons _ hc.1 hc.2)
+    | (subst ha; exact DefEq.proj _ hc)
 
 /-- `cor:checking-whnf-join` and its converse: two weak-head normal forms are definitionally
 equal exactly when they have one outermost former, agreeing atoms, and definitionally equal
@@ -231,7 +275,7 @@ theorem SN.redStar {t u : Term} (h : S.SN t) (hu : S.RedStar t u) : S.SN u := by
 theorem Red.of_mem_comps {s t s' : Term} (hs : s ∈ t.comps) (h : S.Red s s') :
     ∃ t', S.Red t t' ∧ s' ∈ t'.comps := by
   cases t with
-  | bvar _ | sort _ | const _ _ => simp [comps] at hs
+  | bvar _ | sort _ | const _ _ | recEmpty _ | rvalEmpty => simp [comps] at hs
   | pi A B =>
     simp only [comps, List.mem_cons, List.not_mem_nil, or_false] at hs
     rcases hs with rfl | rfl
@@ -288,6 +332,20 @@ theorem Red.of_mem_comps {s t s' : Term} (hs : s ∈ t.comps) (h : S.Red s s') :
     rcases hs with rfl | rfl
     · exact ⟨_, .ann₁ h, by simp [comps]⟩
     · exact ⟨_, .ann₂ h, by simp [comps]⟩
+  | recCons l A R =>
+    simp only [comps, List.mem_cons, List.not_mem_nil, or_false] at hs
+    rcases hs with rfl | rfl
+    · exact ⟨_, .recCons₁ h, by simp [comps]⟩
+    · exact ⟨_, .recCons₂ h, by simp [comps]⟩
+  | rvalCons l a r =>
+    simp only [comps, List.mem_cons, List.not_mem_nil, or_false] at hs
+    rcases hs with rfl | rfl
+    · exact ⟨_, .rvalCons₁ h, by simp [comps]⟩
+    · exact ⟨_, .rvalCons₂ h, by simp [comps]⟩
+  | proj r l =>
+    simp only [comps, List.mem_cons, List.not_mem_nil, or_false] at hs
+    subst hs
+    exact ⟨_, .proj₁ h, by simp [comps]⟩
 
 /-- An immediate subterm of a strongly normalizing term is strongly normalizing. -/
 theorem SN.of_mem_comps {s t : Term} (h : S.SN t) (hs : s ∈ t.comps) : S.SN s := by

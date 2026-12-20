@@ -226,6 +226,11 @@ theorem checker_calls (E' : Env) (U : Nat) (k1 : Bool) (q : Query) :
         .yesThen (.inf_chk (by simp [comps])) (.ret _)
     | pair => exact .ret _
     | refl => exact .ret _
+    | recEmpty => exact .ret _
+    | recCons => exact .ret _
+    | rvalEmpty => exact .ret _
+    | rvalCons => exact .ret _
+    | proj => exact .ret _
   | chk Γ a C =>
     refine .call (.inl rfl) fun r ↦ ?_
     cases r with

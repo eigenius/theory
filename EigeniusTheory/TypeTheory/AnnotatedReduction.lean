@@ -328,18 +328,20 @@ theorem RedA.erase_redStar {Ra : Term → Term → Prop}
 /-- Annotation-free terms. -/
 def Term.AnnFree : Term → Prop
   | ann _ _ => False
-  | pi A B | lam A B | app A B | sigma A B | pair A B => AnnFree A ∧ AnnFree B
-  | fst p | snd p | refl p => AnnFree p
+  | pi A B | lam A B | app A B | sigma A B | pair A B
+  | recCons _ A B | rvalCons _ A B => AnnFree A ∧ AnnFree B
+  | fst p | snd p | refl p | proj p _ => AnnFree p
   | ident A a b => AnnFree A ∧ AnnFree a ∧ AnnFree b
   | jelim a C d b p => AnnFree a ∧ AnnFree C ∧ AnnFree d ∧ AnnFree b ∧ AnnFree p
   | _ => True
 
 theorem Term.erase_annFree : ∀ t : Term, AnnFree (erase t)
-  | bvar _ | sort _ | const _ _ => trivial
+  | bvar _ | sort _ | const _ _ | recEmpty _ | rvalEmpty => trivial
   | ann a _ => erase_annFree a
-  | pi A B | lam A B | app A B | sigma A B | pair A B =>
+  | pi A B | lam A B | app A B | sigma A B | pair A B
+  | recCons _ A B | rvalCons _ A B =>
     ⟨erase_annFree A, erase_annFree B⟩
-  | fst p | snd p | refl p => erase_annFree p
+  | fst p | snd p | refl p | proj p _ => erase_annFree p
   | ident A a b => ⟨erase_annFree A, erase_annFree a, erase_annFree b⟩
   | jelim a C d b p =>
     ⟨erase_annFree a, erase_annFree C, erase_annFree d, erase_annFree b, erase_annFree p⟩
@@ -348,6 +350,8 @@ theorem Term.AnnFree.liftN (n : Nat) : ∀ (t : Term) (k : Nat), AnnFree t → A
   | bvar _, _, _ => trivial
   | sort _, _, _ => trivial
   | const _ _, _, _ => trivial
+  | recEmpty _, _, _ => trivial
+  | rvalEmpty, _, _ => trivial
   | pi A B, k, h => ⟨AnnFree.liftN n A k h.1, AnnFree.liftN n B (k + 1) h.2⟩
   | lam A b, k, h => ⟨AnnFree.liftN n A k h.1, AnnFree.liftN n b (k + 1) h.2⟩
   | app f a, k, h => ⟨AnnFree.liftN n f k h.1, AnnFree.liftN n a k h.2⟩
@@ -361,6 +365,9 @@ theorem Term.AnnFree.liftN (n : Nat) : ∀ (t : Term) (k : Nat), AnnFree t → A
   | jelim x C d b p, k, h =>
     ⟨AnnFree.liftN n x k h.1, AnnFree.liftN n C k h.2.1, AnnFree.liftN n d k h.2.2.1,
       AnnFree.liftN n b k h.2.2.2.1, AnnFree.liftN n p k h.2.2.2.2⟩
+  | recCons _ A R, k, h => ⟨AnnFree.liftN n A k h.1, AnnFree.liftN n R (k + 1) h.2⟩
+  | rvalCons _ a r, k, h => ⟨AnnFree.liftN n a k h.1, AnnFree.liftN n r k h.2⟩
+  | proj r _, k, h => AnnFree.liftN n r k h
   | ann _ _, _, h => h.elim
 
 theorem Term.AnnFree.inst (a : Term) (ha : AnnFree a) : ∀ (t : Term) (k : Nat), AnnFree t →
@@ -373,6 +380,8 @@ theorem Term.AnnFree.inst (a : Term) (ha : AnnFree a) : ∀ (t : Term) (k : Nat)
     · trivial
   | sort _, _, _ => trivial
   | const _ _, _, _ => trivial
+  | recEmpty _, _, _ => trivial
+  | rvalEmpty, _, _ => trivial
   | pi A B, k, h => ⟨AnnFree.inst a ha A k h.1, AnnFree.inst a ha B (k + 1) h.2⟩
   | lam A b, k, h => ⟨AnnFree.inst a ha A k h.1, AnnFree.inst a ha b (k + 1) h.2⟩
   | app f x, k, h => ⟨AnnFree.inst a ha f k h.1, AnnFree.inst a ha x k h.2⟩
@@ -386,6 +395,9 @@ theorem Term.AnnFree.inst (a : Term) (ha : AnnFree a) : ∀ (t : Term) (k : Nat)
   | jelim x C d b p, k, h =>
     ⟨AnnFree.inst a ha x k h.1, AnnFree.inst a ha C k h.2.1, AnnFree.inst a ha d k h.2.2.1,
       AnnFree.inst a ha b k h.2.2.2.1, AnnFree.inst a ha p k h.2.2.2.2⟩
+  | recCons _ A R, k, h => ⟨AnnFree.inst a ha A k h.1, AnnFree.inst a ha R (k + 1) h.2⟩
+  | rvalCons _ b r, k, h => ⟨AnnFree.inst a ha b k h.1, AnnFree.inst a ha r k h.2⟩
+  | proj r _, k, h => AnnFree.inst a ha r k h
   | ann _ _, _, h => h.elim
 
 /-- A step from an annotation-free term, by rules whose reducts are annotation-free on such
@@ -398,6 +410,8 @@ theorem Term.AnnFree.red (hR : ∀ {t u : Term}, S.R t u → AnnFree t → AnnFr
   | sndPair a b => exact ha.2
   | annE a A => exact ha.elim
   | jRefl _ _ _ _ _ => exact ha.2.2.1
+  | projHit _ _ _ => exact ha.1
+  | projMiss _ _ _ => exact ha.2
   | rule hr => exact hR hr ha
   | pi₁ _ ih => exact ⟨ih ha.1, ha.2⟩
   | pi₂ _ ih => exact ⟨ha.1, ih ha.2⟩
@@ -422,6 +436,11 @@ theorem Term.AnnFree.red (hR : ∀ {t u : Term}, S.R t u → AnnFree t → AnnFr
   | jelim₄ _ ih => exact ⟨ha.1, ha.2.1, ha.2.2.1, ha.2.2.2.1, ih ha.2.2.2.2⟩
   | ann₁ _ _ => exact ha.elim
   | ann₂ _ _ => exact ha.elim
+  | recCons₁ _ ih => exact ⟨ih ha.1, ha.2⟩
+  | recCons₂ _ ih => exact ⟨ha.1, ih ha.2⟩
+  | rvalCons₁ _ ih => exact ⟨ih ha.1, ha.2⟩
+  | rvalCons₂ _ ih => exact ⟨ha.1, ih ha.2⟩
+  | proj₁ _ ih => exact ih ha
 
 /-- Two terms are definitionally equal exactly when their erasures are
 (`lem:mltt-k0-annotated` (5)); the erasures are annotation-free, so the erasure rule never
@@ -1202,12 +1221,14 @@ theorem RedAStar.annChk_stripAnn {Ra : Term → Term → Prop} {Γ : Ctx} :
     ∀ t : Term, RedAStar E S U k1 Ra Γ false t t.stripAnn
   | ann u V => Relation.ReflTransGen.head (.annChk u V) (annChk_stripAnn u)
   | bvar _ | sort _ | const _ _ | pi _ _ | lam _ _ | app _ _ | sigma _ _ | pair _ _ | fst _
-  | snd _ | ident _ _ _ | Term.refl _ | jelim _ _ _ _ _ => Relation.ReflTransGen.refl
+  | snd _ | ident _ _ _ | Term.refl _ | jelim _ _ _ _ _ | recEmpty _ | recCons _ _ _ | rvalEmpty
+  | rvalCons _ _ _ | proj _ _ => Relation.ReflTransGen.refl
 
 theorem Term.stripAnn_eq_self : ∀ {t : Term}, (∀ a A, t ≠ ann a A) → t.stripAnn = t
   | ann a A, h => absurd rfl (h a A)
   | bvar _, _ | sort _, _ | const _ _, _ | pi _ _, _ | lam _ _, _ | app _ _, _ | sigma _ _, _
-  | pair _ _, _ | fst _, _ | snd _, _ | ident _ _ _, _ | Term.refl _, _ | jelim _ _ _ _ _, _ => rfl
+  | pair _ _, _ | fst _, _ | snd _, _ | ident _ _ _, _ | Term.refl _, _ | jelim _ _ _ _ _, _
+  | recEmpty _, _ | recCons _ _ _, _ | rvalEmpty, _ | rvalCons _ _ _, _ | proj _ _, _ => rfl
 
 theorem Term.stripAnn_eq_lam_of_erase : ∀ {t X y : Term}, t.erase = lam X y →
     ∃ A b, t.stripAnn = lam A b ∧ A.erase = X ∧ b.erase = y
@@ -1215,7 +1236,9 @@ theorem Term.stripAnn_eq_lam_of_erase : ∀ {t X y : Term}, t.erase = lam X y �
   | .lam A b, _, _, h => ⟨A, b, rfl, (Term.lam.inj h).1, (Term.lam.inj h).2⟩
   | .bvar _, _, _, h | .sort _, _, _, h | .const _ _, _, _, h | .pi _ _, _, _, h
   | .app _ _, _, _, h | .sigma _ _, _, _, h | .pair _ _, _, _, h | .fst _, _, _, h
-  | .snd _, _, _, h | .ident _ _ _, _, _, h | .refl _, _, _, h | .jelim _ _ _ _ _, _, _, h =>
+  | .snd _, _, _, h | .ident _ _ _, _, _, h | .refl _, _, _, h | .jelim _ _ _ _ _, _, _, h
+  | .recEmpty _, _, _, h | .recCons _ _ _, _, _, h | .rvalEmpty, _, _, h
+  | .rvalCons _ _ _, _, _, h | .proj _ _, _, _, h =>
     by cases h
 
 theorem Term.stripAnn_eq_pair_of_erase : ∀ {t x y : Term}, t.erase = pair x y →
@@ -1224,7 +1247,9 @@ theorem Term.stripAnn_eq_pair_of_erase : ∀ {t x y : Term}, t.erase = pair x y 
   | .pair a b, _, _, h => ⟨a, b, rfl, (Term.pair.inj h).1, (Term.pair.inj h).2⟩
   | .bvar _, _, _, h | .sort _, _, _, h | .const _ _, _, _, h | .pi _ _, _, _, h
   | .lam _ _, _, _, h | .app _ _, _, _, h | .sigma _ _, _, _, h | .fst _, _, _, h
-  | .snd _, _, _, h | .ident _ _ _, _, _, h | .refl _, _, _, h | .jelim _ _ _ _ _, _, _, h =>
+  | .snd _, _, _, h | .ident _ _ _, _, _, h | .refl _, _, _, h | .jelim _ _ _ _ _, _, _, h
+  | .recEmpty _, _, _, h | .recCons _ _ _, _, _, h | .rvalEmpty, _, _, h
+  | .rvalCons _ _ _, _, _, h | .proj _ _, _, _, h =>
     by cases h
 
 theorem Term.stripAnn_eq_refl_of_erase : ∀ {t x : Term}, t.erase = refl x →
@@ -1233,7 +1258,8 @@ theorem Term.stripAnn_eq_refl_of_erase : ∀ {t x : Term}, t.erase = refl x →
   | .refl a, _, h => ⟨a, rfl, Term.refl.inj h⟩
   | .bvar _, _, h | .sort _, _, h | .const _ _, _, h | .pi _ _, _, h | .lam _ _, _, h
   | .app _ _, _, h | .sigma _ _, _, h | .pair _ _, _, h | .fst _, _, h | .snd _, _, h
-  | .ident _ _ _, _, h | .jelim _ _ _ _ _, _, h => by cases h
+  | .ident _ _ _, _, h | .jelim _ _ _ _ _, _, h | .recEmpty _, _, h | .recCons _ _ _, _, h
+  | .rvalEmpty, _, h | .rvalCons _ _ _, _, h | .proj _ _, _, h => by cases h
 
 /-- A term checked against a type that is neither a singleton nor a join infers a type below the
 expected one, or is an abstraction, a pair, or a reflexivity proof. -/
@@ -1262,13 +1288,15 @@ theorem Term.isConstOrApp_of_erase_mkApp {t : Term} {c : Name} {ls : List Level}
   | const _ _ => trivial
   | app _ _ => trivial
   | bvar _ | sort _ | pi _ _ | lam _ _ | sigma _ _ | pair _ _ | fst _ | snd _ | ident _ _ _
-  | refl _ | jelim _ _ _ _ _ => simp [Term.erase, IsConstOrApp] at this
+  | refl _ | jelim _ _ _ _ _ | recEmpty _ | recCons _ _ _ | rvalEmpty | rvalCons _ _ _
+  | proj _ _ => simp [Term.erase, IsConstOrApp] at this
 
 theorem Term.stripAnn_not_ann : ∀ (t a A : Term), t.stripAnn ≠ ann a A
   | ann b _, a, A => stripAnn_not_ann b a A
   | bvar _, _, _ | sort _, _, _ | const _ _, _, _ | pi _ _, _, _ | lam _ _, _, _ | app _ _, _, _
   | sigma _ _, _, _ | pair _ _, _, _ | fst _, _, _ | snd _, _, _ | ident _ _ _, _, _
-  | Term.refl _, _, _ | jelim _ _ _ _ _, _, _ => nofun
+  | Term.refl _, _, _ | jelim _ _ _ _ _, _, _ | recEmpty _, _, _ | recCons _ _ _, _, _
+  | rvalEmpty, _, _ | rvalCons _ _ _, _, _ | proj _ _, _, _ => nofun
 
 /-- A checked constant or application infers a type. -/
 theorem Chk.inf_of_isConstOrApp {Γ : Ctx} {u V : Term} (h : Chk E S U k1 Γ u V)
@@ -1287,7 +1315,9 @@ theorem Chk.stripAnn_inf {Γ : Ctx} : ∀ {u V : Term}, Chk E S U k1 Γ u V →
   | bvar _, _, h, hw | sort _, _, h, hw | const _ _, _, h, hw | pi _ _, _, h, hw
   | lam _ _, _, h, hw | app _ _, _, h, hw | sigma _ _, _, h, hw | pair _ _, _, h, hw
   | fst _, _, h, hw | snd _, _, h, hw | ident _ _ _, _, h, hw | Term.refl _, _, h, hw
-  | jelim _ _ _ _ _, _, h, hw => h.inf_of_isConstOrApp hw
+  | jelim _ _ _ _ _, _, h, hw | recEmpty _, _, h, hw | recCons _ _ _, _, h, hw
+  | rvalEmpty, _, h, hw | rvalCons _ _ _, _, h, hw | proj _ _, _, h, hw =>
+    h.inf_of_isConstOrApp hw
 
 /-- Steps of the term under the annotations at the top of a term, in every position, lift to
 steps of the term in an inferring position. -/
@@ -1300,7 +1330,9 @@ theorem RedAStar.stripAnn_lift {Ra : Term → Term → Prop} {Γ : Ctx} :
       by rw [erase_ann, hue]⟩
   | bvar _, s, h | sort _, s, h | const _ _, s, h | pi _ _, s, h | lam _ _, s, h
   | app _ _, s, h | sigma _ _, s, h | pair _ _, s, h | fst _, s, h | snd _, s, h
-  | ident _ _ _, s, h | Term.refl _, s, h | jelim _ _ _ _ _, s, h => ⟨s, h true, rfl⟩
+  | ident _ _ _, s, h | Term.refl _, s, h | jelim _ _ _ _ _, s, h | recEmpty _, s, h
+  | recCons _ _ _, s, h | rvalEmpty, s, h | rvalCons _ _ _, s, h | proj _ _, s, h =>
+    ⟨s, h true, rfl⟩
 
 /-- The `β`-step at an application whose head is an abstraction under annotations lifts: the
 annotations are pushed out of the application down to the last, which `β` with an annotated
@@ -1988,7 +2020,8 @@ theorem Inf.push_all (hE : E.ClosedTypes) (hS : S.Stable) (hL : S.LevelCompat)
     | chkPair => simp [IsConstOrApp, Term.stripAnn] at hf
     | chkRefl => simp [IsConstOrApp, Term.stripAnn] at hf
   | bvar _ | sort _ | const _ _ | pi _ _ | lam _ _ | app _ _ | sigma _ _ | pair _ _ | fst _
-  | snd _ | ident _ _ _ | refl _ | jelim _ _ _ _ _ =>
+  | snd _ | ident _ _ _ | refl _ | jelim _ _ _ _ _ | recEmpty _ | recCons _ _ _ | rvalEmpty
+  | rvalCons _ _ _ | proj _ _ =>
     intro x T _
     exact ⟨_, x, Relation.ReflTransGen.refl, rfl, rfl⟩
 

@@ -40,6 +40,10 @@ theorem eq_pair_of_formIdx {t : Term} (h : t.formIdx = 7) : ∃ a b, t = pair a 
 theorem eq_refl_of_formIdx {t : Term} (h : t.formIdx = 11) : ∃ a, t = refl a := by
   cases t <;> simp_all [formIdx]
 
+theorem eq_rvalCons_of_formIdx {t : Term} (h : t.formIdx = 17) :
+    ∃ k a r, t = rvalCons k a r := by
+  cases t <;> simp_all [formIdx]
+
 end Term
 
 namespace RuleSet
@@ -56,6 +60,9 @@ inductive RootStep (S : RuleSet) : Term → Term → Prop
   | sndPair (a b : Term) : RootStep S (snd (pair a b)) b
   | annE (a A : Term) : RootStep S (ann a A) a
   | jRefl (a C d b a' : Term) : RootStep S (jelim a C d b (refl a')) d
+  | projHit (l : Name) (a r : Term) : RootStep S (proj (rvalCons l a r) l) a
+  | projMiss {k l : Name} (hne : k ≠ l) (a r : Term) :
+      RootStep S (proj (rvalCons k a r) l) (proj r l)
   | rule {t u : Term} : S.R t u → RootStep S t u
 
 /-- Weak-head reduction (`def:checking-wh`): a root step at a prefix of the spine, or a weak-head
@@ -65,6 +72,7 @@ inductive WhStep (S : RuleSet) : Term → Term → Prop
   | app {f f' a : Term} : WhStep S f f' → WhStep S (app f a) (app f' a)
   | fst {p p' : Term} : WhStep S p p' → WhStep S (fst p) (fst p')
   | snd {p p' : Term} : WhStep S p p' → WhStep S (snd p) (snd p')
+  | proj {r r' : Term} {l : Name} : WhStep S r r' → WhStep S (proj r l) (proj r' l)
   | jelim {a C d b p p' : Term} : WhStep S p p' →
       WhStep S (jelim a C d b p) (jelim a C d b p')
   | major {f m m' : Term} {c : Name} {ls : List Level} {as : List Term} :
@@ -94,6 +102,8 @@ theorem RootStep.toRed {t u : Term} (h : S.RootStep t u) : S.Red t u := by
   | sndPair => exact .sndPair _ _
   | annE => exact .annE _ _
   | jRefl => exact .jRefl _ _ _ _ _
+  | projHit l => exact .projHit l _ _
+  | projMiss hne => exact .projMiss hne _ _
   | rule h => exact .rule h
 
 /-- `lem:checking-wh` (1): weak-head reduction is contained in reduction. -/
@@ -103,6 +113,7 @@ theorem WhStep.toRed {t u : Term} (h : S.WhStep t u) : S.Red t u := by
   | app _ ih => exact .app₁ ih
   | fst _ ih => exact .fst₁ ih
   | snd _ ih => exact .snd₁ ih
+  | proj _ ih => exact .proj₁ ih
   | jelim _ ih => exact .jelim₄ ih
   | major _ _ _ ih => exact .app₂ ih
 
@@ -146,6 +157,22 @@ theorem whnf_ident (A a b : Term) : S.Whnf (ident A a b) := by
   cases h with | root h => cases h with | rule h => exact rule_not_former h nofun
 
 theorem whnf_refl (a : Term) : S.Whnf (refl a) := by
+  intro u h
+  cases h with | root h => cases h with | rule h => exact rule_not_former h nofun
+
+theorem whnf_recEmpty (w : Level) : S.Whnf (recEmpty w) := by
+  intro u h
+  cases h with | root h => cases h with | rule h => exact rule_not_former h nofun
+
+theorem whnf_recCons (l : Name) (A R : Term) : S.Whnf (recCons l A R) := by
+  intro u h
+  cases h with | root h => cases h with | rule h => exact rule_not_former h nofun
+
+theorem whnf_rvalEmpty : S.Whnf rvalEmpty := by
+  intro u h
+  cases h with | root h => cases h with | rule h => exact rule_not_former h nofun
+
+theorem whnf_rvalCons (l : Name) (a r : Term) : S.Whnf (rvalCons l a r) := by
   intro u h
   cases h with | root h => cases h with | rule h => exact rule_not_former h nofun
 
@@ -232,6 +259,22 @@ theorem WhStep.det (hW : S.WHShape) {t u u' : Term} (h : S.WhStep t u) (h' : S.W
         | jRefl => rfl
         | rule h' => exact (rule_not_former h' nofun).elim
       | jelim h' => exact absurd h' (whnf_refl a' _)
+    | projHit l a r =>
+      cases h' with
+      | root h' =>
+        cases h' with
+        | projHit => rfl
+        | projMiss hne => exact absurd rfl hne
+        | rule h' => exact (rule_not_former h' nofun).elim
+      | proj h' => exact absurd h' (whnf_rvalCons _ _ _ _)
+    | projMiss hne a r =>
+      cases h' with
+      | root h' =>
+        cases h' with
+        | projHit => exact absurd rfl hne
+        | projMiss => rfl
+        | rule h' => exact (rule_not_former h' nofun).elim
+      | proj h' => exact absurd h' (whnf_rvalCons _ _ _ _)
     | rule h =>
       cases h' with
       | root h' =>
@@ -280,6 +323,14 @@ theorem WhStep.det (hW : S.WHShape) {t u u' : Term} (h : S.WhStep t u) (h' : S.W
       | sndPair => exact absurd h (whnf_pair _ _ _)
       | rule h' => exact (rule_not_former h' nofun).elim
     | snd h' => rw [ih h']
+  | proj h ih =>
+    cases h' with
+    | root h' =>
+      cases h' with
+      | projHit => exact absurd h (whnf_rvalCons _ _ _ _)
+      | projMiss => exact absurd h (whnf_rvalCons _ _ _ _)
+      | rule h' => exact (rule_not_former h' nofun).elim
+    | proj h' => rw [ih h']
   | jelim h ih =>
     cases h' with
     | root h' =>
@@ -321,35 +372,45 @@ theorem Whnf.step (hW : S.WHShape) {w w' : Term} (h : S.Red w w') (hw : S.Whnf w
   | sndPair a b => exact absurd (WhStep.root (.sndPair a b)) (hw _)
   | annE a A => exact absurd (WhStep.root (.annE a A)) (hw _)
   | jRefl a C d b a' => exact absurd (WhStep.root (.jRefl a C d b a')) (hw _)
+  | projHit l a r => exact absurd (WhStep.root (.projHit l a r)) (hw _)
+  | projMiss hne a r => exact absurd (WhStep.root (.projMiss hne a r)) (hw _)
   | rule hr => exact absurd (WhStep.root (.rule hr)) (hw _)
-  | pi₁ h => exact ⟨whnf_pi _ _, ⟨rfl, nofun, .cons (.single h) (.cons .refl .nil)⟩,
+  | pi₁ h => exact ⟨whnf_pi _ _, ⟨rfl, rfl, nofun, .cons (.single h) (.cons .refl .nil)⟩,
       spineRefl_of_not nofun⟩
-  | pi₂ h => exact ⟨whnf_pi _ _, ⟨rfl, nofun, .cons .refl (.cons (.single h) .nil)⟩,
+  | pi₂ h => exact ⟨whnf_pi _ _, ⟨rfl, rfl, nofun, .cons .refl (.cons (.single h) .nil)⟩,
       spineRefl_of_not nofun⟩
-  | lam₁ h => exact ⟨whnf_lam _ _, ⟨rfl, nofun, .cons (.single h) (.cons .refl .nil)⟩,
+  | lam₁ h => exact ⟨whnf_lam _ _, ⟨rfl, rfl, nofun, .cons (.single h) (.cons .refl .nil)⟩,
       spineRefl_of_not nofun⟩
-  | lam₂ h => exact ⟨whnf_lam _ _, ⟨rfl, nofun, .cons .refl (.cons (.single h) .nil)⟩,
+  | lam₂ h => exact ⟨whnf_lam _ _, ⟨rfl, rfl, nofun, .cons .refl (.cons (.single h) .nil)⟩,
       spineRefl_of_not nofun⟩
-  | sigma₁ h => exact ⟨whnf_sigma _ _, ⟨rfl, nofun, .cons (.single h) (.cons .refl .nil)⟩,
+  | sigma₁ h => exact ⟨whnf_sigma _ _, ⟨rfl, rfl, nofun, .cons (.single h) (.cons .refl .nil)⟩,
       spineRefl_of_not nofun⟩
-  | sigma₂ h => exact ⟨whnf_sigma _ _, ⟨rfl, nofun, .cons .refl (.cons (.single h) .nil)⟩,
+  | sigma₂ h => exact ⟨whnf_sigma _ _, ⟨rfl, rfl, nofun, .cons .refl (.cons (.single h) .nil)⟩,
       spineRefl_of_not nofun⟩
-  | pair₁ h => exact ⟨whnf_pair _ _, ⟨rfl, nofun, .cons (.single h) (.cons .refl .nil)⟩,
+  | pair₁ h => exact ⟨whnf_pair _ _, ⟨rfl, rfl, nofun, .cons (.single h) (.cons .refl .nil)⟩,
       spineRefl_of_not nofun⟩
-  | pair₂ h => exact ⟨whnf_pair _ _, ⟨rfl, nofun, .cons .refl (.cons (.single h) .nil)⟩,
+  | pair₂ h => exact ⟨whnf_pair _ _, ⟨rfl, rfl, nofun, .cons .refl (.cons (.single h) .nil)⟩,
       spineRefl_of_not nofun⟩
   | ident₁ h => exact ⟨whnf_ident _ _ _,
-      ⟨rfl, nofun, .cons (.single h) (.cons .refl (.cons .refl .nil))⟩, spineRefl_of_not nofun⟩
+      ⟨rfl, rfl, nofun, .cons (.single h) (.cons .refl (.cons .refl .nil))⟩, spineRefl_of_not nofun⟩
   | ident₂ h => exact ⟨whnf_ident _ _ _,
-      ⟨rfl, nofun, .cons .refl (.cons (.single h) (.cons .refl .nil))⟩, spineRefl_of_not nofun⟩
+      ⟨rfl, rfl, nofun, .cons .refl (.cons (.single h) (.cons .refl .nil))⟩, spineRefl_of_not nofun⟩
   | ident₃ h => exact ⟨whnf_ident _ _ _,
-      ⟨rfl, nofun, .cons .refl (.cons .refl (.cons (.single h) .nil))⟩, spineRefl_of_not nofun⟩
-  | refl₁ h => exact ⟨whnf_refl _, ⟨rfl, nofun, .cons (.single h) .nil⟩, spineRefl_of_not nofun⟩
+      ⟨rfl, rfl, nofun, .cons .refl (.cons .refl (.cons (.single h) .nil))⟩, spineRefl_of_not nofun⟩
+  | refl₁ h => exact ⟨whnf_refl _, ⟨rfl, rfl, nofun, .cons (.single h) .nil⟩, spineRefl_of_not nofun⟩
+  | recCons₁ h => exact ⟨whnf_recCons _ _ _, ⟨rfl, rfl, nofun, .cons (.single h) (.cons .refl .nil)⟩,
+      spineRefl_of_not nofun⟩
+  | recCons₂ h => exact ⟨whnf_recCons _ _ _, ⟨rfl, rfl, nofun, .cons .refl (.cons (.single h) .nil)⟩,
+      spineRefl_of_not nofun⟩
+  | rvalCons₁ h => exact ⟨whnf_rvalCons _ _ _,
+      ⟨rfl, rfl, nofun, .cons (.single h) (.cons .refl .nil)⟩, spineRefl_of_not nofun⟩
+  | rvalCons₂ h => exact ⟨whnf_rvalCons _ _ _,
+      ⟨rfl, rfl, nofun, .cons .refl (.cons (.single h) .nil)⟩, spineRefl_of_not nofun⟩
   | ann₁ _ _ => exact absurd (WhStep.root (.annE _ _)) (hw _)
   | ann₂ _ _ => exact absurd (WhStep.root (.annE _ _)) (hw _)
   | @app₁ f f' a hf ih =>
     obtain ⟨hf'w, hfc, hfs⟩ := ih fun u hu ↦ hw _ (.app hu)
-    refine ⟨?_, ⟨rfl, nofun, .cons (.single hf) (.cons .refl .nil)⟩, ?_⟩
+    refine ⟨?_, ⟨rfl, rfl, nofun, .cons (.single hf) (.cons .refl .nil)⟩, ?_⟩
     · intro u hu
       cases hu with
       | root hr =>
@@ -377,7 +438,7 @@ theorem Whnf.step (hW : S.WHShape) {w w' : Term} (h : S.Red w w') (hw : S.Whnf w
     -- in a full application of a constant with rules, the argument is in weak-head normal form
     have hfull : ∀ c ls as, f = mkApp (const c ls) as → S.arity c = some (as.length + 1) →
         S.Whnf a := fun c ls as hf har u hu ↦ hw _ (.major hf har hu)
-    refine ⟨?_, ⟨rfl, nofun, .cons .refl (.cons (.single ha) .nil)⟩, ?_⟩
+    refine ⟨?_, ⟨rfl, rfl, nofun, .cons .refl (.cons (.single ha) .nil)⟩, ?_⟩
     · intro u hu
       cases hu with
       | root hr =>
@@ -398,7 +459,7 @@ theorem Whnf.step (hW : S.WHShape) {w w' : Term} (h : S.Red w w') (hw : S.Whnf w
       exact ⟨bs₀ ++ [a], (mkApp_concat ..).symm, by simp⟩
   | @fst₁ p p' hp ih =>
     obtain ⟨hp'w, hpc, -⟩ := ih fun u hu ↦ hw _ (.fst hu)
-    refine ⟨?_, ⟨rfl, nofun, .cons (.single hp) .nil⟩, spineRefl_of_not nofun⟩
+    refine ⟨?_, ⟨rfl, rfl, nofun, .cons (.single hp) .nil⟩, spineRefl_of_not nofun⟩
     intro u hu
     cases hu with
     | root hr =>
@@ -410,7 +471,7 @@ theorem Whnf.step (hW : S.WHShape) {w w' : Term} (h : S.Red w w') (hw : S.Whnf w
     | fst h => exact hp'w _ h
   | @snd₁ p p' hp ih =>
     obtain ⟨hp'w, hpc, -⟩ := ih fun u hu ↦ hw _ (.snd hu)
-    refine ⟨?_, ⟨rfl, nofun, .cons (.single hp) .nil⟩, spineRefl_of_not nofun⟩
+    refine ⟨?_, ⟨rfl, rfl, nofun, .cons (.single hp) .nil⟩, spineRefl_of_not nofun⟩
     intro u hu
     cases hu with
     | root hr =>
@@ -420,8 +481,25 @@ theorem Whnf.step (hW : S.WHShape) {w w' : Term} (h : S.Red w w') (hw : S.Whnf w
         exact hw _ (.root (.sndPair a₀ b₀))
       | rule hr => exact rule_not_former hr nofun
     | snd h => exact hp'w _ h
+  | @proj₁ r r' l hr ih =>
+    obtain ⟨hr'w, hrc, -⟩ := ih fun u hu ↦ hw _ (.proj hu)
+    refine ⟨?_, ⟨rfl, rfl, nofun, .cons (.single hr) .nil⟩, spineRefl_of_not nofun⟩
+    intro u hu
+    cases hu with
+    | root hr =>
+      cases hr with
+      | projHit =>
+        obtain ⟨k₀, a₀, r₀, rfl⟩ := eq_rvalCons_of_formIdx hrc.1
+        obtain rfl : k₀ = _ := Option.some.inj hrc.2.1
+        exact hw _ (.root (.projHit _ a₀ r₀))
+      | projMiss hne =>
+        obtain ⟨k₀, a₀, r₀, rfl⟩ := eq_rvalCons_of_formIdx hrc.1
+        obtain rfl : k₀ = _ := Option.some.inj hrc.2.1
+        exact hw _ (.root (.projMiss hne a₀ r₀))
+      | rule hr => exact rule_not_former hr nofun
+    | proj h => exact hr'w _ h
   | @jelim₀ a a' C d b p h _ =>
-    refine ⟨?_, ⟨rfl, nofun, .cons (.single h) (.cons .refl (.cons .refl (.cons .refl
+    refine ⟨?_, ⟨rfl, rfl, nofun, .cons (.single h) (.cons .refl (.cons .refl (.cons .refl
       (.cons .refl .nil))))⟩, spineRefl_of_not nofun⟩
     intro u hu
     cases hu with
@@ -431,7 +509,7 @@ theorem Whnf.step (hW : S.WHShape) {w w' : Term} (h : S.Red w w') (hw : S.Whnf w
       | rule hr => exact rule_not_former hr nofun
     | jelim h' => exact hw _ (.jelim h')
   | @jelim₁ a C C' d b p h _ =>
-    refine ⟨?_, ⟨rfl, nofun, .cons .refl (.cons (.single h) (.cons .refl (.cons .refl
+    refine ⟨?_, ⟨rfl, rfl, nofun, .cons .refl (.cons (.single h) (.cons .refl (.cons .refl
       (.cons .refl .nil))))⟩, spineRefl_of_not nofun⟩
     intro u hu
     cases hu with
@@ -441,7 +519,7 @@ theorem Whnf.step (hW : S.WHShape) {w w' : Term} (h : S.Red w w') (hw : S.Whnf w
       | rule hr => exact rule_not_former hr nofun
     | jelim h' => exact hw _ (.jelim h')
   | @jelim₂ a C d d' b p h _ =>
-    refine ⟨?_, ⟨rfl, nofun, .cons .refl (.cons .refl (.cons (.single h) (.cons .refl
+    refine ⟨?_, ⟨rfl, rfl, nofun, .cons .refl (.cons .refl (.cons (.single h) (.cons .refl
       (.cons .refl .nil))))⟩, spineRefl_of_not nofun⟩
     intro u hu
     cases hu with
@@ -451,7 +529,7 @@ theorem Whnf.step (hW : S.WHShape) {w w' : Term} (h : S.Red w w') (hw : S.Whnf w
       | rule hr => exact rule_not_former hr nofun
     | jelim h' => exact hw _ (.jelim h')
   | @jelim₃ a C d b b' p h _ =>
-    refine ⟨?_, ⟨rfl, nofun, .cons .refl (.cons .refl (.cons .refl (.cons (.single h)
+    refine ⟨?_, ⟨rfl, rfl, nofun, .cons .refl (.cons .refl (.cons .refl (.cons (.single h)
       (.cons .refl .nil))))⟩, spineRefl_of_not nofun⟩
     intro u hu
     cases hu with
@@ -462,7 +540,7 @@ theorem Whnf.step (hW : S.WHShape) {w w' : Term} (h : S.Red w w') (hw : S.Whnf w
     | jelim h' => exact hw _ (.jelim h')
   | @jelim₄ a C d b p p' hp ih =>
     obtain ⟨hp'w, hpc, -⟩ := ih fun u hu ↦ hw _ (.jelim hu)
-    refine ⟨?_, ⟨rfl, nofun, .cons .refl (.cons .refl (.cons .refl (.cons .refl
+    refine ⟨?_, ⟨rfl, rfl, nofun, .cons .refl (.cons .refl (.cons .refl (.cons .refl
       (.cons (.single hp) .nil))))⟩, spineRefl_of_not nofun⟩
     intro u hu
     cases hu with
@@ -477,9 +555,9 @@ theorem Whnf.step (hW : S.WHShape) {w w' : Term} (h : S.Red w w') (hw : S.Whnf w
 /-- Componentwise reducts compose. -/
 theorem CompRed.trans {w u v : Term} (h₁ : S.CompRed w u) (h₂ : S.CompRed u v) :
     S.CompRed w v := by
-  obtain ⟨hf₁, ha₁, hc₁⟩ := h₁
-  obtain ⟨hf₂, ha₂, hc₂⟩ := h₂
-  refine ⟨hf₁.trans hf₂, fun hn ↦ ?_, ?_⟩
+  obtain ⟨hf₁, hl₁, ha₁, hc₁⟩ := h₁
+  obtain ⟨hf₂, hl₂, ha₂, hc₂⟩ := h₂
+  refine ⟨hf₁.trans hf₂, hl₁.trans hl₂, fun hn ↦ ?_, ?_⟩
   · have hu := ha₁ hn
     subst hu
     exact ha₂ hn

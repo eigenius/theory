@@ -62,10 +62,11 @@ def TeleClosed : List Term → Nat → Prop
 
 /-- The constant `c` occurs in the term. -/
 def Mentions (c : Name) : Term → Prop
-  | bvar _ | sort _ => False
+  | bvar _ | sort _ | recEmpty _ | rvalEmpty => False
   | const c' _ => c' = c
-  | pi A B | lam A B | app A B | sigma A B | pair A B | ann A B => Mentions c A ∨ Mentions c B
-  | fst p | snd p | refl p => Mentions c p
+  | pi A B | lam A B | app A B | sigma A B | pair A B | ann A B
+  | recCons _ A B | rvalCons _ A B => Mentions c A ∨ Mentions c B
+  | fst p | snd p | refl p | proj p _ => Mentions c p
   | ident A a b => Mentions c A ∨ Mentions c a ∨ Mentions c b
   | jelim a C d b p =>
     Mentions c a ∨ Mentions c C ∨ Mentions c d ∨ Mentions c b ∨ Mentions c p
@@ -73,10 +74,10 @@ def Mentions (c : Name) : Term → Prop
 /-- The variable `i` occurs free in the term. -/
 def Occurs (i : Nat) : Term → Prop
   | bvar j => j = i
-  | sort _ | const _ _ => False
-  | pi A B | lam A B | sigma A B => Occurs i A ∨ Occurs (i + 1) B
-  | app A B | pair A B | ann A B => Occurs i A ∨ Occurs i B
-  | fst p | snd p | refl p => Occurs i p
+  | sort _ | const _ _ | recEmpty _ | rvalEmpty => False
+  | pi A B | lam A B | sigma A B | recCons _ A B => Occurs i A ∨ Occurs (i + 1) B
+  | app A B | pair A B | ann A B | rvalCons _ A B => Occurs i A ∨ Occurs i B
+  | fst p | snd p | refl p | proj p _ => Occurs i p
   | ident A a b => Occurs i A ∨ Occurs i a ∨ Occurs i b
   | jelim a C d b p => Occurs i a ∨ Occurs i C ∨ Occurs i d ∨ Occurs i b ∨ Occurs i p
 

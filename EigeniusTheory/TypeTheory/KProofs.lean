@@ -599,7 +599,10 @@ theorem ObsProof.peel (hE : E.ClosedTypes) (hK : E.KTyped S k1) (hS : S.Stable)
   | Term.sigma _ _, _, _, _, h, hobs | Term.pair _ _, _, _, _, h, hobs
   | Term.fst _, _, _, _, h, hobs | Term.snd _, _, _, _, h, hobs
   | Term.ident _ _ _, _, _, _, h, hobs | Term.refl _, _, _, _, h, hobs
-  | Term.jelim _ _ _ _ _, _, _, _, h, hobs => ⟨_, _, h, hobs, .refl _⟩
+  | Term.jelim _ _ _ _ _, _, _, _, h, hobs | Term.recEmpty _, _, _, _, h, hobs
+  | Term.recCons _ _ _, _, _, _, h, hobs | Term.rvalEmpty, _, _, _, h, hobs
+  | Term.rvalCons _ _ _, _, _, _, h, hobs | Term.proj _ _, _, _, _, h, hobs =>
+    ⟨_, _, h, hobs, .refl _⟩
 
 theorem Term.stripAnn_refl_of_lequiv : ∀ {t X : Term}, LEquiv t.erase (Term.refl X) →
     ∃ a, t.stripAnn = Term.refl a ∧ LEquiv a.erase X
@@ -607,7 +610,8 @@ theorem Term.stripAnn_refl_of_lequiv : ∀ {t X : Term}, LEquiv t.erase (Term.re
   | .refl _, _, h => by cases h with | reflC h => exact ⟨_, rfl, h⟩
   | .bvar _, _, h | .sort _, _, h | .const _ _, _, h | .pi _ _, _, h | .lam _ _, _, h
   | .app _ _, _, h | .sigma _ _, _, h | .pair _ _, _, h | .fst _, _, h | .snd _, _, h
-  | .ident _ _ _, _, h | .jelim _ _ _ _ _, _, h => by cases h
+  | .ident _ _ _, _, h | .jelim _ _ _ _ _, _, h | .recEmpty _, _, h | .recCons _ _ _, _, h
+  | .rvalEmpty, _, h | .rvalCons _ _ _, _, h | .proj _ _, _, h => by cases h
 
 /-- Observations of terms of one erasure, up to level equivalence, at joinable types, under
 joinable substitutions, along parallel paths, reach universes that are zero together. -/

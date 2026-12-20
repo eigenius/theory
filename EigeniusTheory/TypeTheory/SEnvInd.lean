@@ -28,10 +28,11 @@ namespace Term
 
 /-- Erasure mentions no constant that the term does not. -/
 theorem mentions_of_erase {c : Name} : ∀ {t : Term}, Mentions c t.erase → Mentions c t
-  | .bvar _, h | .sort _, h | .const _ _, h => h
-  | .pi A B, h | .lam A B, h | .app A B, h | .sigma A B, h | .pair A B, h =>
+  | .bvar _, h | .sort _, h | .const _ _, h | .recEmpty _, h | .rvalEmpty, h => h
+  | .pi A B, h | .lam A B, h | .app A B, h | .sigma A B, h | .pair A B, h
+  | .recCons _ A B, h | .rvalCons _ A B, h =>
     h.imp (mentions_of_erase (t := A)) (mentions_of_erase (t := B))
-  | .fst p, h | .snd p, h | .refl p, h => mentions_of_erase (t := p) h
+  | .fst p, h | .snd p, h | .refl p, h | .proj p _, h => mentions_of_erase (t := p) h
   | .ident A a b, h => h.imp (mentions_of_erase (t := A))
       (Or.imp (mentions_of_erase (t := a)) (mentions_of_erase (t := b)))
   | .jelim a C d b p, h => h.imp (mentions_of_erase (t := a)) (Or.imp (mentions_of_erase (t := C))

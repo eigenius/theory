@@ -276,6 +276,11 @@ def checker (E' : Env) (U : Nat) (k1 : Bool) : Query → Prog
     .yesThen (.chk Γ a A.erase) (.ret (.type A.erase))
   | .inf _ (pair _ _) => .ret .no
   | .inf _ (.refl _) => .ret .no
+  | .inf _ (recEmpty _) => .ret .no
+  | .inf _ (recCons _ _ _) => .ret .no
+  | .inf _ rvalEmpty => .ret .no
+  | .inf _ (rvalCons _ _ _) => .ret .no
+  | .inf _ (proj _ _) => .ret .no
   | .chk Γ a C =>
     .call (.chkForm Γ a C) fun
       | .yes => .ret .yes
@@ -919,6 +924,11 @@ theorem checker_correct_inf {Γ : Ctx} {a : Term} {r : Answer}
     · intro T hT; cases hT with | infAnn _ _ ha' => exact hr'.chk_no hne ha'
   | pair a b => cases Eval.ret_inv h; intro T hT; cases hT
   | refl a => cases Eval.ret_inv h; intro T hT; cases hT
+  | recEmpty _ => cases Eval.ret_inv h; intro T hT; cases hT
+  | recCons _ _ _ => cases Eval.ret_inv h; intro T hT; cases hT
+  | rvalEmpty => cases Eval.ret_inv h; intro T hT; cases hT
+  | rvalCons _ _ _ => cases Eval.ret_inv h; intro T hT; cases hT
+  | proj _ _ => cases Eval.ret_inv h; intro T hT; cases hT
 
 omit hS hL in
 theorem checker_correct_chk {Γ : Ctx} {a C : Term} {r : Answer}

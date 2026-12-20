@@ -168,7 +168,8 @@ theorem Chk.stripAnn_chk : ∀ {Γ : Ctx} {t T : Term}, Chk E S U k1 Γ t T →
   | _, .bvar _, T, h | _, .sort _, T, h | _, .const _ _, T, h | _, .pi _ _, T, h
   | _, .lam _ _, T, h | _, .app _ _, T, h | _, .sigma _ _, T, h | _, .pair _ _, T, h
   | _, .fst _, T, h | _, .snd _, T, h | _, .ident _ _ _, T, h | _, .refl _, T, h
-  | _, .jelim _ _ _ _ _, T, h => ⟨T, h⟩
+  | _, .jelim _ _ _ _ _, T, h | _, .recEmpty _, T, h | _, .recCons _ _ _, T, h
+  | _, .rvalEmpty, T, h | _, .rvalCons _ _ _, T, h | _, .proj _ _, T, h => ⟨T, h⟩
 
 /-! ### Agreement with derivations -/
 
@@ -305,6 +306,24 @@ theorem KIsProof.not_ident (hJ : SortJoin E S U k1) {lv : Nat → Nat} {Γ : Ctx
     rw [hcore] at hW ⊢
     obtain ⟨_, hinf⟩ := hW.inf_of_not_intro nofun nofun nofun
     exact (Inf.ident_inv hinf).2.2.2
+
+/-- No empty record type is a proof. -/
+theorem KIsProof.not_recEmpty (hJ : SortJoin E S U k1) {lv : Nat → Nat} {Γ : Ctx} {w : Level} :
+    ¬ KIsProof E S U k1 lv Γ (recEmpty w) :=
+  KIsProof.not_of_core hE hK hS hL hJ fun he hW ↦ by
+    obtain ⟨w', hcore, -⟩ := Term.stripAnn_recEmpty_of_lequiv he
+    rw [hcore] at hW ⊢
+    obtain ⟨_, hinf⟩ := hW.inf_of_not_intro nofun nofun nofun
+    cases hinf
+
+/-- No record cons type is a proof. -/
+theorem KIsProof.not_recCons (hJ : SortJoin E S U k1) {lv : Nat → Nat} {Γ : Ctx} {l : Name}
+    {A R : Term} : ¬ KIsProof E S U k1 lv Γ (recCons l A R) :=
+  KIsProof.not_of_core hE hK hS hL hJ fun he hW ↦ by
+    obtain ⟨A', R', hcore, -, -⟩ := Term.stripAnn_recCons_of_lequiv he
+    rw [hcore] at hW ⊢
+    obtain ⟨_, hinf⟩ := hW.inf_of_not_intro nofun nofun nofun
+    cases hinf
 
 /-- A `Π`-type is a proposition exactly when its codomain is. -/
 theorem KIsProp.pi_iff {lv : Nat → Nat} {Γ : Ctx} {A B T : Term}

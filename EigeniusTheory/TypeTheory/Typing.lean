@@ -351,6 +351,13 @@ theorem Red.mono (hS : ∀ {t u}, S.R t u → S'.R t u) {a b : Term} (h : S.Red 
   | jelim₄ _ ih => exact .jelim₄ ih
   | ann₁ _ ih => exact .ann₁ ih
   | ann₂ _ ih => exact .ann₂ ih
+  | projHit l a r => exact .projHit l a r
+  | projMiss hne a r => exact .projMiss hne a r
+  | recCons₁ _ ih => exact .recCons₁ ih
+  | recCons₂ _ ih => exact .recCons₂ ih
+  | rvalCons₁ _ ih => exact .rvalCons₁ ih
+  | rvalCons₂ _ ih => exact .rvalCons₂ ih
+  | proj₁ _ ih => exact .proj₁ ih
 
 theorem RedStar.mono (hS : ∀ {t u}, S.R t u → S'.R t u) {a b : Term} (h : S.RedStar a b) :
     S'.RedStar a b := by

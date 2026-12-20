@@ -732,6 +732,9 @@ theorem Run.terminates_inf_chk (hWh : ∀ {t w : Term}, W.nf t w → E.rules.Whn
       obtain ⟨r₂, h₂⟩ := (iha hΓ).2 A (ktype hΓ hD hKD hw)
       exact Exec.yesThen_total h₂ fun _ ↦ ⟨_, .ret⟩
     exact ⟨hinf, chkOf hΓ hinf fun _ _ ↦ ⟨_, .ret⟩⟩
+  | recEmpty _ | recCons _ _ _ | rvalEmpty | rvalCons _ _ _ | proj _ _ =>
+    intro Γ hΓ
+    exact ⟨⟨_, .ret⟩, chkOf hΓ ⟨_, .ret⟩ fun _ _ ↦ ⟨_, .ret⟩⟩
 
 end Termination
 

@@ -145,7 +145,9 @@ theorem codomainSort_inst (a : Term) : ∀ (t : Term) (k : Nat) {v : Level},
   | sort _, _, _, h => h
   | bvar _, _, _, h | const _ _, _, _, h | lam _ _, _, _, h | app _ _, _, _, h
   | sigma _ _, _, _, h | pair _ _, _, _, h | fst _, _, _, h | snd _, _, _, h
-  | ident _ _ _, _, _, h | refl _, _, _, h | jelim _ _ _ _ _, _, _, h | ann _ _, _, _, h => by
+  | ident _ _ _, _, _, h | refl _, _, _, h | jelim _ _ _ _ _, _, _, h | ann _ _, _, _, h
+  | recEmpty _, _, _, h | recCons _ _ _, _, _, h | rvalEmpty, _, _, h
+  | rvalCons _ _ _, _, _, h | proj _ _, _, _, h => by
     simp [codomainSort] at h
 
 theorem codomainSort_instL (ls : List Level) : ∀ (t : Term) {v : Level},
@@ -156,13 +158,16 @@ theorem codomainSort_instL (ls : List Level) : ∀ (t : Term) {v : Level},
   | sort _, _, h => by cases h; rfl
   | bvar _, _, h | const _ _, _, h | lam _ _, _, h | app _ _, _, h | sigma _ _, _, h
   | pair _ _, _, h | fst _, _, h | snd _, _, h | ident _ _ _, _, h | refl _, _, h
-  | jelim _ _ _ _ _, _, h | ann _ _, _, h => by simp [codomainSort] at h
+  | jelim _ _ _ _ _, _, h | ann _ _, _, h | recEmpty _, _, h | recCons _ _ _, _, h
+  | rvalEmpty, _, h | rvalCons _ _ _, _, h | proj _ _, _, h => by simp [codomainSort] at h
 
 /-- Erasure deletes occurrences and creates none. -/
 theorem Occurs.of_erase : ∀ {t : Term} {i : Nat}, Occurs i (erase t) → Occurs i t
   | bvar _, _, h => h
   | sort _, _, h => h
   | const _ _, _, h => h
+  | recEmpty _, _, h => h
+  | rvalEmpty, _, h => h
   | pi _ _, _, h => by
     simp only [erase, Occurs] at h ⊢
     exact h.imp Occurs.of_erase Occurs.of_erase
@@ -188,6 +193,15 @@ theorem Occurs.of_erase : ∀ {t : Term} {i : Nat}, Occurs i (erase t) → Occur
     simp only [erase, Occurs] at h ⊢
     exact Occurs.of_erase h
   | refl _, _, h => by
+    simp only [erase, Occurs] at h ⊢
+    exact Occurs.of_erase h
+  | recCons _ _ _, _, h => by
+    simp only [erase, Occurs] at h ⊢
+    exact h.imp Occurs.of_erase Occurs.of_erase
+  | rvalCons _ _ _, _, h => by
+    simp only [erase, Occurs] at h ⊢
+    exact h.imp Occurs.of_erase Occurs.of_erase
+  | proj _ _, _, h => by
     simp only [erase, Occurs] at h ⊢
     exact Occurs.of_erase h
   | ident _ _ _, _, h => by

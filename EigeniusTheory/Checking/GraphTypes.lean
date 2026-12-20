@@ -184,7 +184,7 @@ theorem Whnf.eq_mkApp_const (hW : S.WHShape) {c : Name} {ls : List Level}
     cases has₁
     obtain ⟨ls', as', rfl, hls, has'⟩ := LEquiv.mkApp_const_inv_right (as := []) hle
     cases has'
-    obtain ⟨hf, he, -⟩ := Whnf.rigid hW hw _ hww'
+    obtain ⟨hf, -, he, -⟩ := Whnf.rigid hW hw _ hww'
     obtain ⟨c₀, ls₀, rfl⟩ : ∃ c₀ ls₀, w = Term.const c₀ ls₀ := by
       cases w <;> simp [formIdx] at hf ⊢
     exact ⟨ls', [], (he rfl).symm, hls, .nil⟩
@@ -195,7 +195,7 @@ theorem Whnf.eq_mkApp_const (hW : S.WHShape) {c : Name} {ls : List Level}
     obtain ⟨sinit, sa, rfl, hinit, hsa⟩ := Eigenius.List.forall₂_append_singleton_left has₁
     obtain ⟨ls', wargs, rfl, hls, hw'⟩ := LEquiv.mkApp_const_inv_right hle
     obtain ⟨winit, wa, rfl, hwinit, hwa⟩ := Eigenius.List.forall₂_append_singleton_right hw'
-    obtain ⟨hf, -, hcomps⟩ := Whnf.rigid hW hw _ hww'
+    obtain ⟨hf, -, -, hcomps⟩ := Whnf.rigid hW hw _ hww'
     rw [Term.mkApp_concat] at hf hcomps
     obtain ⟨f, b, rfl⟩ : ∃ f b, w = Term.app f b := by
       cases w <;> simp [formIdx] at hf ⊢
