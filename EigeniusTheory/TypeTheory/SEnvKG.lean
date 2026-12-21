@@ -7,19 +7,27 @@ public import EigeniusTheory.TypeTheory.SEnvData
 
 Chapter 5, Section 5.9 (`thm:kg-model`), for the class system of a knowledge graph.
 
-The model of an environment extends by a class system (`SSet.EnvData.kg`): a resource denotes
-its code, the number of its position among the resources (`SSet.resCode`), `Entity` the set of
-the codes of the resources (`SSet.entCode`), and a class the set of the codes of its members, the
-resources whose type lies below it along `⊑*` (`SSet.classCode`). These sets are finite sets of
-finite sets and lie in every universe of the chain. Rule `Class-Ent` holds since the members of
-a class are resources, Rule `Class-Sub` since `⊑*` is transitive, and a resource lies in its
-type since `⊑*` is reflexive. The join former at the level `n + 1` denotes the code of
-`A, B ↦ A ∪ B` on the universe `V n` (`SSet.joinCode`), and the singleton former the code of
-`A, a ↦ {a}` (`SSet.singCode`), which lie in their types since a Grothendieck universe is closed
-under binary unions and singletons. The types of Rules `Join-E` and `Sing-E` are propositions,
-and their constants denote `∅`: at a motive into `Prop` on a join, an element of the join lies in
-one of its two types, where the motive holds (`SSet.jcaseType_mem`), and an element of a
-singleton is the element it is formed at (`SSet.singEType_mem`).
+The model of an environment extends by a class system (`SSet.EnvData.kg`): a resource denotes its
+code, the number of its position among the resources (`SSet.resCode`), `Entity` the set of the codes
+of the resources (`SSet.entCode`), and a class the set of the codes of its members, the resources
+whose type lies below it along `⊑*` (`SSet.classCode`). These sets are finite sets of finite sets
+and lie in every universe of the chain. Rule `Class-Ent` holds since the members of a class are
+resources, Rule `Class-Sub` since `⊑*` is transitive, and a resource lies in its type since `⊑*` is
+reflexive. The universe `Class` denotes the set of the codes of the declared classes
+(`SSet.classTypeCode`), a finite set of subsets of the code of `Entity`: a class is an element of
+`Class`, and an element of `Class` is a type of `Sort 1` below `Entity` (`def:kg-class-type`). The
+refinement former at the level `n + 1` denotes the code of `A, C ↦ A ∩ C` on `V n` and `V 0`
+(`SSet.refCode`), and a Grothendieck universe holds `A ∩ C` with `A`, so a refinement lies below the
+type it refines and below its class (Rule `Ref-Sub`). The record types of TTR need no constant: a
+model interprets them by its record operations, a record type denoting a set of maps on labels
+(`SModel.El_recCons`), and subtyping of record types is inclusion (`SEnvModel.subRec_valid`). The
+join former at the level `n + 1` denotes the code of `A, B ↦ A ∪ B` on the universe `V n`
+(`SSet.joinCode`), and the singleton former the code of `A, a ↦ {a}` (`SSet.singCode`), which lie in
+their types since a Grothendieck universe is closed under binary unions and singletons. The types of
+Rules `Join-E` and `Sing-E` are propositions, and their constants denote `∅`: at a motive into
+`Prop` on a join, an element of the join lies in one of its two types, where the motive holds
+(`SSet.jcaseType_mem`), and an element of a singleton is the element it is formed at
+(`SSet.singEType_mem`).
 -/
 
 @[expose] public section
@@ -273,9 +281,9 @@ theorem joinType_mem (cv : Name → (Nat → Nat) → ZFSet.{u}) (lv : Nat → N
   have hS' : E'.rules.Stable := Env.rules_stable E'
   have hL' : E'.rules.LevelCompat := Env.rules_levelCompat E'
   have hl' : (Level.succ (.param 0)).WF 1 := Nat.zero_lt_one
-  obtain ⟨_, _, h₀, -, -⟩ := KGDecl.joinType_ktype (E := E') (S := E'.rules) (k1 := true)
+  obtain ⟨_, _, h₀, -⟩ := KGDecl.joinType_ktype (E := E') (S := E'.rules) (k1 := true)
   unfold KGDecl.joinType at h₀ ⊢
-  obtain ⟨hA₀, ⟨_, _, h₁, -, -⟩, -⟩ := Inf.pi_inv h₀
+  obtain ⟨hA₀, ⟨_, _, h₁, -⟩, -⟩ := Inf.pi_inv h₀
   have hΓ₁ := KWfCtx.cons .nil hA₀
   have hnP₁ : ¬ KIsProp E' E'.rules 1 true lv [sort (.succ (.param 0))]
       (pi (sort (.succ (.param 0))) (sort (.succ (.param 0)))) := by
@@ -298,9 +306,9 @@ theorem singType_mem (hJ' : SortJoin E' E'.rules 1 true) (cv : Name → (Nat →
   have hS' : E'.rules.Stable := Env.rules_stable E'
   have hL' : E'.rules.LevelCompat := Env.rules_levelCompat E'
   have hl' : (Level.succ (.param 0)).WF 1 := Nat.zero_lt_one
-  obtain ⟨_, _, h₀, -, -⟩ := KGDecl.singType_ktype (E := E') (S := E'.rules) (k1 := true)
+  obtain ⟨_, _, h₀, -⟩ := KGDecl.singType_ktype (E := E') (S := E'.rules) (k1 := true)
   unfold KGDecl.singType at h₀ ⊢
-  obtain ⟨hA₀, ⟨_, _, h₁, -, -⟩, -⟩ := Inf.pi_inv h₀
+  obtain ⟨hA₀, ⟨_, _, h₁, -⟩, -⟩ := Inf.pi_inv h₀
   have hΓ₁ := KWfCtx.cons .nil hA₀
   have hnP₁ : ¬ KIsProp E' E'.rules 1 true lv [sort (.succ (.param 0))]
       (pi (bvar 0) (sort (.succ (.param 0)))) := by
@@ -327,9 +335,9 @@ theorem refType_mem (cv : Name → (Nat → Nat) → ZFSet.{u}) (lv : Nat → Na
   have hS' : E'.rules.Stable := Env.rules_stable E'
   have hL' : E'.rules.LevelCompat := Env.rules_levelCompat E'
   have hl' : (Level.succ (.param 0)).WF 1 := Nat.zero_lt_one
-  obtain ⟨_, _, h₀, -, -⟩ := KGDecl.refType_ktype (E := E') (S := E'.rules) (k1 := true)
+  obtain ⟨_, _, h₀, -⟩ := KGDecl.refType_ktype (E := E') (S := E'.rules) (k1 := true)
   unfold KGDecl.refType at h₀ ⊢
-  obtain ⟨hA₀, ⟨_, _, h₁, -, -⟩, -⟩ := Inf.pi_inv h₀
+  obtain ⟨hA₀, ⟨_, _, h₁, -⟩, -⟩ := Inf.pi_inv h₀
   have hΓ₁ := KWfCtx.cons .nil hA₀
   have hnP₁ : ¬ KIsProp E' E'.rules 1 true lv [sort (.succ (.param 0))]
       (pi (sort (.succ .zero)) (sort (.succ (.param 0)))) := by
@@ -375,22 +383,22 @@ theorem jcaseType_mem (hJ' : SortJoin E' E'.rules 1 true) {k : KGDecl}
       ∅ ∈ (𝕄).El w := by
     unfold KGDecl.jcaseType at h₀ hP₀ ⊢
     -- the telescope
-    obtain ⟨hA₀, ⟨_, _, h₁, -, -⟩, -⟩ := Inf.pi_inv h₀
+    obtain ⟨hA₀, ⟨_, _, h₁, -⟩, -⟩ := Inf.pi_inv h₀
     have hΓ₁ := KWfCtx.cons .nil hA₀
-    obtain ⟨hA₁, ⟨_, _, h₂, -, -⟩, -⟩ := Inf.pi_inv h₁
+    obtain ⟨hA₁, ⟨_, _, h₂, -⟩, -⟩ := Inf.pi_inv h₁
     have hΓ₂ := KWfCtx.cons hΓ₁ hA₁
-    obtain ⟨hA₂, ⟨_, _, h₃, -, -⟩, -⟩ := Inf.pi_inv h₂
+    obtain ⟨hA₂, ⟨_, _, h₃, -⟩, -⟩ := Inf.pi_inv h₂
     have hΓ₃ := KWfCtx.cons hΓ₂ hA₂
-    obtain ⟨hA₃, ⟨_, _, h₄, -, -⟩, -⟩ := Inf.pi_inv h₃
+    obtain ⟨hA₃, ⟨_, _, h₄, -⟩, -⟩ := Inf.pi_inv h₃
     have hΓ₄ := KWfCtx.cons hΓ₃ hA₃
-    obtain ⟨hA₄, ⟨_, _, h₅, -, -⟩, -⟩ := Inf.pi_inv h₄
+    obtain ⟨hA₄, ⟨_, _, h₅, -⟩, -⟩ := Inf.pi_inv h₄
     have hΓ₅ := KWfCtx.cons hΓ₄ hA₄
     obtain ⟨hA₅, hbody, -⟩ := Inf.pi_inv h₅
     have hΓ₆ := KWfCtx.cons hΓ₅ hA₅
-    obtain ⟨_, _, hH₁, -, -⟩ := hA₄
+    obtain ⟨_, _, hH₁, -⟩ := hA₄
     obtain ⟨hx₁, happ₁, -⟩ := Inf.pi_inv hH₁
     have hΓ₄x := KWfCtx.cons hΓ₄ hx₁
-    obtain ⟨_, _, hH₂, -, -⟩ := hA₅
+    obtain ⟨_, _, hH₂, -⟩ := hA₅
     obtain ⟨hx₂, happ₂, -⟩ := Inf.pi_inv hH₂
     have hΓ₅x := KWfCtx.cons hΓ₅ hx₂
     -- the propositions along the telescope
@@ -478,9 +486,9 @@ theorem singEType_mem (hJ' : SortJoin E' E'.rules 1 true) {k : KGDecl}
   have key : ∃ w, (𝕄).interp E' E'.rules 1 true cv lv [] k.singEType ρ = some w ∧
       ∅ ∈ (𝕄).El w := by
     unfold KGDecl.singEType at h₀ hP₀ ⊢
-    obtain ⟨hA₀, ⟨_, _, h₁, -, -⟩, -⟩ := Inf.pi_inv h₀
+    obtain ⟨hA₀, ⟨_, _, h₁, -⟩, -⟩ := Inf.pi_inv h₀
     have hΓ₁ := KWfCtx.cons .nil hA₀
-    obtain ⟨hA₁, ⟨_, _, h₂, -, -⟩, -⟩ := Inf.pi_inv h₁
+    obtain ⟨hA₁, ⟨_, _, h₂, -⟩, -⟩ := Inf.pi_inv h₁
     have hΓ₂ := KWfCtx.cons hΓ₁ hA₁
     obtain ⟨hA₂, -, -⟩ := Inf.pi_inv h₂
     have hΓ₃ := KWfCtx.cons hΓ₂ hA₂
@@ -495,7 +503,7 @@ theorem singEType_mem (hJ' : SortJoin E' E'.rules 1 true) {k : KGDecl}
     obtain ⟨F, hF, hX⟩ := happS hA ha
     -- an element of the singleton
     have hA₂K : KType E' E'.rules 1 true [bvar 0, sort (.succ (.param 0))] (bvar 1) :=
-      ⟨_, _, .var (.succ .zero), RuleSet.DefEq.refl _, hl'⟩
+      ⟨_, _, .var (.succ .zero), .sort (RuleSet.DefEq.refl _) hl'⟩
     refine SModel.empty_mem_pi hP₂ (SModel.interp_mkSing_of hE' hK' hJ' hΓ₂ hs hl
       (Inf.chk_self (.var (.succ .zero)) (KType.sort hl')) (Inf.chk_self (.var .zero) hA₂K)
       (SModel.interp_bvar_of hE' hK' hJ' hΓ₂ (.succ .zero)
@@ -508,7 +516,7 @@ theorem singEType_mem (hJ' : SortJoin E' E'.rules 1 true) {k : KGDecl}
     -- the identity at the element
     have hA₃K : KType E' E'.rules 1 true
         [mkSing k.sing (.param 0) (bvar 1) (bvar 0), bvar 0, sort (.succ (.param 0))] (bvar 2) :=
-      ⟨_, _, .var (.succ (.succ .zero)), RuleSet.DefEq.refl _, hl'⟩
+      ⟨_, _, .var (.succ (.succ .zero)), .sort (RuleSet.DefEq.refl _) hl'⟩
     have hnx := KIsProp.not_of_succ (lv := lv) hE' hK' hS' hL' hΓ₃
       (Inf.mkSing_sort hS' hL' hs hl (Inf.chk_self (.var (.succ (.succ .zero))) (KType.sort hl'))
         (Inf.chk_self (.var (.succ .zero)) hA₃K)) (RuleSet.DefEq.refl _)
@@ -624,12 +632,12 @@ noncomputable def EnvData.kg {E : Env} (D : EnvData V hV hVV E) (hW : (E ++ [Dec
     obtain ⟨-, hfresh⟩ := hW.init
     have hk := hW.kg_inv
     have hcv := kgCv_agree (V := V) hfresh D.cv
-    obtain ⟨k₀, h₁, h₂, h₃, h₄, h₅, -, -⟩ := hc
+    obtain ⟨k₀, h₁, h₂, hk₀, h₃, h₄, h₅, -, -⟩ := hc
     rcases Env.find?_kg_append h₁ with hC | ⟨-, -, hC⟩ <;>
       rcases Env.find?_kg_append h₂ with he | ⟨-, -, he⟩
     · -- a class system before
       have hc₀ : E.KGClass E.rules C e :=
-        ⟨k₀, hC, he, h₃, h₄, h₅, Env.arity_kg hC, Env.arity_kg he⟩
+        ⟨k₀, hC, he, hk₀, h₃, h₄, h₅, Env.arity_kg hC, Env.arity_kg he⟩
       rw [← hcv _ _ hc₀.type?_class, ← hcv _ _ hc₀.type?_entity]
       exact D.kg_ent hc₀ lv
     · subst k₀
@@ -645,12 +653,12 @@ noncomputable def EnvData.kg {E : Env} (D : EnvData V hV hVV E) (hW : (E ++ [Dec
     obtain ⟨-, hfresh⟩ := hW.init
     have hk := hW.kg_inv
     have hcv := kgCv_agree (V := V) hfresh D.cv
-    obtain ⟨k₀, h₁, h₂, h₃, h₄, h₅, -, -⟩ := hc
+    obtain ⟨k₀, h₁, h₂, hk₀, h₃, h₄, h₅, -, -⟩ := hc
     rcases Env.find?_kg_append h₁ with hC | ⟨-, -, hC⟩ <;>
       rcases Env.find?_kg_append h₂ with hD | ⟨-, -, hD⟩
     · -- a class system before
       have hc₀ : E.KGAnc E.rules C D₀ :=
-        ⟨k₀, hC, hD, h₃, h₄, h₅, Env.arity_kg hC, Env.arity_kg hD⟩
+        ⟨k₀, hC, hD, hk₀, h₃, h₄, h₅, Env.arity_kg hC, Env.arity_kg hD⟩
       rw [← hcv _ _ hc₀.type?_left, ← hcv _ _ hc₀.type?_right]
       exact D.kg_anc hc₀ lv
     · subst k₀

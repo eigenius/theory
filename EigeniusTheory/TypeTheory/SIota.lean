@@ -82,6 +82,7 @@ theorem iotaRA_facts (hE : E.ClosedTypes) (hS : S.Stable) (hL : S.LevelCompat)
   obtain ⟨T₀, hT₀, hsub⟩ := Chk.mkApp_const_inv hBx
     (RuleSet.DefEq.not_mkSing_of_mkApp hS hL hBxe harN hkgN)
     (RuleSet.DefEq.not_mkJoin_of_mkApp hS hL hBxe harN hkgN)
+    (RuleSet.DefEq.not_kgCls_of_mkApp hS hL hBxe harN hkgN)
   obtain ⟨n₁, A₁, hc₁, hls'Len, -⟩ := Inf.mkApp_const_levels hT₀
   rw [hctorT] at hc₁
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj hc₁)
@@ -96,9 +97,9 @@ theorem iotaRA_facts (hE : E.ClosedTypes) (hS : S.Stable) (hL : S.LevelCompat)
     d.ctorBody_instL_instRev _ ls' ps' as hps' has] at hT₀e
   -- subsumption at the major premise is conversion
   have hT₀Bx : S.DefEq T₀ Bx :=
-    hsub.rigid_left hS hL (head?_mkApp_const _ _ _) nofun nofun
+    hsub.rigid_right hS hL (head?_mkApp_const _ _ _) nofun nofun nofun (fun _ ↦ nofun)
       (fun c hc ↦ by cases hc; exact harN) (fun c hc _ h ↦ by cases hc; rw [hin.1] at h; cases h)
-      hT₀e (RuleSet.DefEq.not_mkJoin_of_mkApp hS hL hBxe harN hkgN)
+      hBxe
   -- the injectivity of the applied family
   have hfam : S.DefEq
       (mkApp (const d.name ((Level.params d.nlevels).map (Level.inst ls))) (ps ++ is))
@@ -152,23 +153,6 @@ end IndDecl
 namespace SModel
 
 variable {M : SModel.{u}}
-
-/-- Inserting a value below the values `xs` extends them by it. -/
-theorem instEnv_pushAll (ρ : Nat → M.Val) (xs : List M.Val) (w : M.Val) :
-    SemEnv.instEnv (pushAll ρ xs) xs.length w = pushAll ρ (xs ++ [w]) := by
-  funext i
-  simp only [SemEnv.instEnv]
-  split_ifs with h₁ h₂
-  · rw [pushAll_lt _ h₁, pushAll_lt _ (by simp; omega), List.getElem_append_left h₁]
-  · subst h₂
-    rw [pushAll_append, pushAll_ge _ (Nat.le_refl _), Nat.sub_self]
-    rfl
-  · rw [pushAll_ge _ (by omega), pushAll_append, pushAll_ge _ (by omega)]
-    obtain ⟨j, hj⟩ : ∃ j, i - xs.length = j + 1 := ⟨i - xs.length - 1, by omega⟩
-    rw [hj]
-    show ρ (i - 1 - xs.length) = ρ j
-    congr 1
-    omega
 
 section Inst
 
@@ -259,7 +243,7 @@ theorem interp_lams {Γ : Ctx} {ρ : Nat → M.Val} :
       have := Chk.lams (Θ := [A]) (Γ := Θ ++ Γ) (by simpa using hΘΓ) (by simpa using hB)
         (by simpa using hb)
       simpa using this
-    obtain ⟨D₀, ℓ₀, hpiD, -, -⟩ := hA.pi hB
+    obtain ⟨D₀, ℓ₀, hpiD, -⟩ := hA.pi hB
     have hnp' : ¬ KIsProp E S U k1 lv (Θ ++ Γ) (pi A B) := by
       rw [KIsProp.pi_iff hE hK hS hL hΘΓ' hpiD]
       exact hnp
@@ -428,7 +412,7 @@ theorem RecSetting.recVal_app (R : RecSetting V hV hVV H ER d cv cvR lvR)
       (SModel.pushAll (M := 𝕄) (SModel.pushAll (M := 𝕄) ρ₀ ((msv ++ [C]) ++ ps)) is.reverse) :=
     SModel.envOfC_pushAll R.closedR R.ktR R.joinU lvR hρB hctxI hIdxB
   -- the major premise's type denotes the fiber
-  obtain ⟨Dm, ℓm, hmajinf, -, -⟩ := hmajK
+  obtain ⟨Dm, ℓm, hmajinf, -⟩ := hmajK
   have hDR : cvR d.name (ModelStructure.levelsVal lvR (Level.params d.nlevels)) =
       famCode V hV hVV H d cv (ModelStructure.levelsVal lvR (Level.params d.nlevels)) := by
     rw [← R.cv_R _ _ R.dty]
@@ -607,7 +591,7 @@ theorem RecSetting.recArg_idx (R : RecSetting V hV hVV H ER d cv cvR lvR) {k : N
   change KIsProp H H.rules d.nlevels true _ _ (pis Θ (mkApp d.self
     (varsFrom (Θ.length + ((d.ctors[k]).args.drop (p + 1)).length) d.params.length ++ idx)))
     → _ at hpW
-  obtain ⟨hΘΓ, Tb, mb, hbinf, -, -⟩ := KType.pis_inv hΓ hAK
+  obtain ⟨hΘΓ, Tb, mb, hbinf, -⟩ := KType.pis_inv hΓ hAK
   have hTD := SEnvModel.teleDefined R.wfH h₀ R.ktH R.kbH R.kiH R.EM _ hρ hΘΓ
   have hagree : SModel.TeleAgree (𝕄) H H.rules d.nlevels true R.EM.cv
       (ModelStructure.levelsVal lvR (Level.params d.nlevels))
@@ -799,8 +783,9 @@ theorem RecSetting.ihTerm_val (R : RecSetting V hV hVV H ER d cv cvR lvR)
         0 (d.argTypes (d.ctors[k]).args) ++ (d.minorsFrom d.ctors 0 ++ [d.motiveType]) ++
           d.params)) (const d.recName (Level.params d.recLevels)) := by
     rw [KIsProof.iff_isProp R.closedR R.ktR hSR hLR R.joinU hΘ''Γ (Inf.chk_self hf hrecKΓ)]
-    obtain ⟨Dr, mr, hrinf, hrD, -⟩ := R.recK
-    rw [KIsProp.closed R.closedR R.ktR hSR hLR hrinf hrD (d.recType_closed R.closed) hΘ''Γ]
+    obtain ⟨Dr, mr, hrinf, hrD⟩ := R.recK
+    rw [KIsProp.closed_obs R.closedR R.ktR hSR hLR hrinf hrD.toObs (d.recType_closed R.closed)
+      hΘ''Γ]
     have hrecK := R.recK
     rw [IndDecl.recType_eq] at hrecK ⊢
     rw [KIsProp.pis_iff R.closedR R.ktR hSR hLR .nil hrecK, List.append_nil]
@@ -1014,7 +999,7 @@ theorem RecSetting.minorType_prop_iff (R : RecSetting V hV hVV H ER d cv cvR lvR
   have hminK := R.minorType_k hk
   rw [IndDecl.minorType_eq, ← pis_append] at hminK ⊢
   rw [KIsProp.pis_iff R.closedR R.ktR hSR hLR hΔR hminK]
-  obtain ⟨hctxB, Db, mb, hbinf, -, -⟩ := KType.pis_inv hΔR hminK
+  obtain ⟨hctxB, Db, mb, hbinf, -⟩ := KType.pis_inv hΔR hminK
   have hctx : KWfCtx ER ER.rules d.recLevels true (IndDecl.ihTele d.ctors[k] k ++
       (liftTele (k + 1) 0 (d.argTypes (d.ctors[k]).args) ++
         (d.minorsFrom (d.ctors.take k) 0 ++ [d.motiveType]) ++ d.params)) := by
@@ -1209,16 +1194,16 @@ theorem RecSetting.template_val (R : RecSetting V hV hVV H ER d cv cvR lvR)
       (Inf.chk_self hvar (Inf.valid R.closedR R.ktR hSR hLR hpat hvar)),
       getElem_congr_coll (show d.patTele d.ctors[k] = d.patTele d.ctors[k] from rfl),
       d.patTele_getElem_minor hk]
-    obtain ⟨Dm, mm, hminf, hmD, -⟩ := R.minorType_k hk
+    obtain ⟨Dm, mm, hminf, hmD⟩ := R.minorType_k hk
     have hlenT : ((d.patTele d.ctors[k]).take ((d.ctors[k]).args.length +
         (d.ctors.length - 1 - k) + 1)).length =
         (d.ctors[k]).args.length + (d.ctors.length - 1 - k) + 1 := by
       rw [List.length_take_of_le (by omega)]
-    have hw := SModel.KIsProp.weakenMid' R.closedR R.ktR hSR hLR (lv := lvR) (Θ := [])
+    have hw := SModel.KIsProp.weakenMid_obs' R.closedR R.ktR hSR hLR (lv := lvR) (Θ := [])
       (Γ := d.minorsFrom (d.ctors.take k) 0 ++ [d.motiveType] ++ d.params)
       ((d.patTele d.ctors[k]).take ((d.ctors[k]).args.length + (d.ctors.length - 1 - k) + 1))
       (by rw [List.nil_append]; exact R.minorCtx_wf hk) (by rw [← hsplit]; exact hpat)
-      (by rw [List.nil_append]; exact hminf) hmD
+      (by rw [List.nil_append]; exact hminf) hmD.toObs
     simp only [List.nil_append, liftTele_nil, List.length_nil, hlenT] at hw
     rw [← hsplit] at hw
     rw [← hw, R.minorType_prop_iff hk]

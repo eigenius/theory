@@ -247,8 +247,20 @@ theorem Derivable.monoU {U' : Nat} (hU : U ≤ U') {j : Judgment} (h : Derivable
   | subClassSub _ hC ih => exact .subClassSub ih hC
   | singI hs _ _ ih₁ ih₂ => exact .singI hs ih₁ ih₂
   | subJoinI hj _ _ hT ih₁ ih₂ => exact .subJoinI hj ih₁ ih₂ hT
-  | subJoinL hj _ _ hB hc _ _ ih₁ ih₂ ih₃ ih₄ => exact .subJoinL hj ih₁ ih₂ hB hc ih₃ ih₄
-  | subSing hs _ _ hB hc _ ih₁ ih₂ ih₃ => exact .subSing hs ih₁ ih₂ hB hc ih₃
+  | subJoinL hj _ _ hB _ _ ih₁ ih₂ ih₃ ih₄ => exact .subJoinL hj ih₁ ih₂ hB ih₃ ih₄
+  | subSing hs _ _ hB _ ih₁ ih₂ ih₃ => exact .subSing hs ih₁ ih₂ hB ih₃
+  | recEmptyF _ hw ih => exact .recEmptyF ih (hw.mono hU)
+  | recConsF _ hu _ hR hmem ih₁ ih₂ => exact .recConsF ih₁ hu ih₂ hR hmem
+  | rvalEmpty _ hw ih => exact .rvalEmpty ih (hw.mono hU)
+  | rvalConsHit _ _ _ ih₁ ih₂ ih₃ => exact .rvalConsHit ih₁ ih₂ ih₃
+  | rvalConsExtra _ _ hu _ hR hmem ih₁ ih₂ ih₃ => exact .rvalConsExtra ih₁ ih₂ hu ih₃ hR hmem
+  | recE _ hR hf ih => exact .recE ih hR hf
+  | subRec _ _ hw hsub _ ih₁ ih₂ ih₃ => exact .subRec ih₁ ih₂ hw hsub ih₃
+  | classMem _ hc ih => exact .classMem ih hc
+  | subClassSet _ hc ih => exact .subClassSet ih hc
+  | subClassVar hc _ ih => exact .subClassVar hc ih
+  | subRef hr hl hl' hR hR' hcs hcs' hC hC' _ _ _ hanc ih₁ ih₂ ih₃ =>
+    exact .subRef hr (hl.mono hU) (hl'.mono hU) hR hR' hcs hcs' hC hC' ih₁ ih₂ ih₃ hanc
 
 /-- The variable at position `i` has the entry there, lifted over the entries above it. -/
 theorem Ctx.Lookup.of_getElem : ∀ (Γ : Ctx) (i : Nat) (hi : i < Γ.length),
@@ -310,10 +322,49 @@ theorem Derivable.levelWF {j : Judgment} (h : Derivable E S U j) : j.LevelWFMoti
   | subJoinI _ _ _ hT ih₁ ih₂ =>
     exact ⟨ih₁.1, Term.of_eq_or (P := fun X ↦ X.LevelWF U) hT ih₁.2.1 ih₂.2.1,
       Term.levelWF_mkJoin ih₁.2.2 ih₁.2.1 ih₂.2.1⟩
-  | subJoinL _ _ _ _ _ _ _ ih₁ ih₂ ih₃ _ =>
+  | subJoinL _ _ _ _ _ _ ih₁ ih₂ ih₃ _ =>
     exact ⟨ih₁.1, Term.levelWF_mkJoin ih₁.2.2 ih₁.2.1 ih₂.2.1, ih₃.2.2⟩
-  | subSing _ _ _ _ _ _ ih₁ ih₂ ih₃ =>
+  | subSing _ _ _ _ _ ih₁ ih₂ ih₃ =>
     exact ⟨ih₁.1, Term.levelWF_mkSing ih₂.2.2 ih₁.2.2 ih₁.2.1, ih₃.2.2⟩
+  | recEmptyF _ hw ih => exact ⟨ih, hw, hw⟩
+  | recConsF _ _ _ _ _ ih₁ ih₂ => exact ⟨ih₁.1, ⟨ih₁.2.1, ih₂.2.1⟩, ih₂.2.2⟩
+  | rvalEmpty _ hw ih => exact ⟨ih, trivial, hw⟩
+  | rvalConsHit _ _ _ ih₁ ih₂ ih₃ => exact ⟨ih₁.1, ⟨ih₁.2.1, ih₂.2.1⟩, ih₃.2.1⟩
+  | rvalConsExtra _ _ _ _ _ _ ih₁ _ ih₃ => exact ⟨ih₁.1, ⟨ih₁.2.1, ih₃.2.1⟩, ih₃.2.2⟩
+  | @recE Γ r R A l w _ hR hf ih =>
+    refine ⟨ih.1, ih.2.1, ?_⟩
+    have haux : ∀ (R : Term) (es : List Term) (A : Term),
+        R.LevelWF U → (∀ e ∈ es, e.LevelWF U) → recFieldTypeAux r l es R = some A →
+        A.LevelWF U := by
+      intro R
+      induction R with
+      | recCons k B R' ihB ihR' =>
+        intro es A hwf hes h
+        simp only [recFieldTypeAux] at h
+        split_ifs at h with heq
+        · obtain rfl := Option.some.inj h
+          have hinst : ∀ (t : Term) (es : List Term),
+              t.LevelWF U → (∀ e ∈ es, e.LevelWF U) → (t.instList es).LevelWF U := by
+            intro t es
+            induction es generalizing t with
+            | nil => intro ht _; exact ht
+            | cons e es ihe =>
+              intro ht he
+              exact ihe _ (LevelWF.inst (he e (List.mem_cons_self ..)) ht _)
+                fun x hx ↦ he x (List.mem_cons_of_mem _ hx)
+          exact hinst B es hwf.1 hes
+        · exact ihR' _ A hwf.2 (fun e he ↦ by
+            rcases List.mem_append.1 he with he | he
+            · exact hes e he
+            · simp only [List.mem_singleton] at he; subst he; exact ih.2.1) h
+      | _ => intro _ _ _ _ h; simp [recFieldTypeAux] at h
+    exact haux R [] A ih.2.2 (fun _ h ↦ nomatch h) hf
+  | subRec _ _ _ _ _ ih₁ ih₂ _ => exact ⟨ih₁.1, ih₁.2.1, ih₂.2.1⟩
+  | classMem _ _ ih => exact ⟨ih, by simp [Term.LevelWF], by simp [Term.LevelWF]⟩
+  | subClassSet _ _ ih => exact ⟨ih, by simp [Term.LevelWF], trivial⟩
+  | subClassVar _ _ ih => exact ⟨ih.1, ih.2.1, by simp [Term.LevelWF]⟩
+  | subRef _ hl hl' _ _ _ _ _ _ _ _ _ _ ih₁ ih₂ _ =>
+    exact ⟨ih₁.1, Term.levelWF_mkRefs hl ih₁.2.1, Term.levelWF_mkRefs hl' ih₂.2.1⟩
 
 theorem HasType.levelWF {Γ : Ctx} {a A : Term} (h : HasType E S U Γ a A) :
     a.LevelWF U ∧ A.LevelWF U :=

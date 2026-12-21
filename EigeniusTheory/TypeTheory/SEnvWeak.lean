@@ -28,6 +28,7 @@ open Term
 
 variable {E E' : Env} {U : Nat} {k1 : Bool}
 
+/-- Joinability of contexts is monotone in the rules. -/
 theorem CtxJoin.mono_rules {S S' : RuleSet} (hR : ∀ {t u}, S.R t u → S'.R t u) {Γ Γ' : Ctx}
     (h : CtxJoin S Γ Γ') : CtxJoin S' Γ Γ' :=
   h.imp fun _ _ hd ↦ RuleSet.DefEq.mono hR hd
@@ -47,25 +48,25 @@ theorem Bidir.mentions {S : RuleSet} {j : KJudgment} (h : Bidir E S U k1 j) :
   | var => intro c hc; exact hc.elim
   | sort => intro c hc; exact hc.elim
   | const hc' => intro c hc; cases hc; exact ⟨_, hc'⟩
-  | piF _ _ _ _ _ _ ihA ihB => intro c hc; exact hc.elim (ihA c) (ihB c)
-  | infLam _ _ _ _ ihA ihb => intro c hc; exact hc.elim (ihA c) (ihb c)
+  | piF _ _ _ _ ihA ihB => intro c hc; exact hc.elim (ihA c) (ihB c)
+  | infLam _ _ _ ihA ihb => intro c hc; exact hc.elim (ihA c) (ihb c)
   | infApp _ _ _ _ ihf _ iha => intro c hc; exact hc.elim (ihf c) (iha c)
-  | sigmaF _ _ _ _ _ _ ihA ihB => intro c hc; exact hc.elim (ihA c) (ihB c)
+  | sigmaF _ _ _ _ ihA ihB => intro c hc; exact hc.elim (ihA c) (ihB c)
   | infFst _ _ _ ihp => intro c hc; exact ihp c hc
   | infSnd _ _ _ ihp => intro c hc; exact ihp c hc
-  | idF _ _ _ _ _ ihA iha ihb =>
+  | idF _ _ _ _ ihA iha ihb =>
     intro c hc; exact hc.elim (ihA c) fun h ↦ h.elim (iha c) (ihb c)
   | infJ _ _ _ _ _ _ _ ihC _ iha ihd ihb ihp =>
     intro c hc
     exact hc.elim (iha c) fun h ↦ h.elim (ihC c) fun h ↦ h.elim (ihd c) fun h ↦
       h.elim (ihb c) (ihp c)
-  | infAnn _ _ _ _ ihA iha => intro c hc; exact hc.elim (iha c) (ihA c)
-  | chkLam _ _ _ _ _ _ _ _ _ _ _ _ ihA ihb => intro c hc; exact hc.elim (ihA c) (ihb c)
-  | chkPair _ _ _ _ _ _ _ _ _ iha ihb => intro c hc; exact hc.elim (iha c) (ihb c)
-  | chkRefl _ _ _ _ _ _ _ _ _ _ iha => intro c hc; exact iha c hc
-  | chkSub _ _ _ _ _ _ iha => intro c hc; exact iha c hc
-  | chkSing _ _ _ _ _ _ _ _ _ _ _ iha => intro c hc; exact iha c hc
-  | chkJoin _ _ _ _ _ _ _ _ _ _ _ _ _ _ iha => intro c hc; exact iha c hc
+  | infAnn _ _ _ ihA iha => intro c hc; exact hc.elim (iha c) (ihA c)
+  | chkLam _ _ _ _ _ _ _ _ _ _ ihA ihb => intro c hc; exact hc.elim (ihA c) (ihb c)
+  | chkPair _ _ _ _ _ _ _ _ iha ihb => intro c hc; exact hc.elim (iha c) (ihb c)
+  | chkRefl _ _ _ _ _ _ _ _ _ iha => intro c hc; exact iha c hc
+  | chkSub _ _ _ _ _ iha => intro c hc; exact iha c hc
+  | chkSing _ _ _ _ _ _ _ _ _ _ iha => intro c hc; exact iha c hc
+  | chkJoin _ _ _ _ _ _ _ _ _ _ _ _ _ iha => intro c hc; exact iha c hc
   | subConv => trivial
   | subCum => trivial
   | subPi => trivial
@@ -74,7 +75,20 @@ theorem Bidir.mentions {S : RuleSet} {j : KJudgment} (h : Bidir E S U k1 j) :
   | subJoinI => trivial
   | subJoinL => trivial
   | subSing => trivial
+  | recEmptyF => intro c hc; exact hc.elim
+  | recConsF _ _ _ _ _ _ _ ihA ihR => intro c hc; exact hc.elim (ihA c) (ihR c)
+  | infProj _ _ _ _ _ _ ihr => intro c hc; exact ihr c hc
+  | chkRvalEmpty => intro c hc; exact hc.elim
+  | chkRvalConsHit _ _ _ _ _ _ _ _ _ iha ihr => intro c hc; exact hc.elim (iha c) (ihr c)
+  | chkRvalConsExtra _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ iha _ ihr =>
+    intro c hc; exact hc.elim (iha c) (ihr c)
+  | subRec => trivial
+  | chkClassMem _ _ _ _ hcls => intro c hc; cases hc; exact ⟨_, hcls.type?_class⟩
+  | subClassSet => trivial
+  | subClassVar => trivial
+  | subRef => trivial
 
+/-- An inferring term mentions only declared constants. -/
 theorem Inf.mentions {S : RuleSet} {Γ : Ctx} {t T : Term} (h : Inf E S U k1 Γ t T) {c : Name}
     (hc : Mentions c t) : ∃ x, E.type? c = some x :=
   Bidir.mentions h c hc
@@ -83,7 +97,7 @@ theorem Inf.mentions {S : RuleSet} {Γ : Ctx} {t T : Term} (h : Inf E S U k1 Γ 
 theorem KWfCtx.mentions {S : RuleSet} : ∀ {Γ : Ctx}, KWfCtx E S U k1 Γ →
     ∀ A ∈ Γ, ∀ c, Mentions c A → ∃ x, E.type? c = some x
   | [], _, _, h, _, _ => (List.not_mem_nil h).elim
-  | _ :: _, .cons hΓ ⟨_, _, hA, _, _⟩, B, hB, c, hc => by
+  | _ :: _, .cons hΓ ⟨_, _, hA, _⟩, B, hB, c, hc => by
     rcases List.mem_cons.1 hB with rfl | hB
     · exact hA.mentions hc
     · exact KWfCtx.mentions hΓ B hB c hc
@@ -116,11 +130,14 @@ include hE' hK' hS' hL'
 theorem KIsProof.env_iff (hJ' : SortJoin E' E'.rules U k1) {lv : Nat → Nat} {Γ : Ctx}
     {t T : Term} (hΓ : KWfCtx E E.rules U k1 Γ) (h : Chk E E.rules U k1 Γ t T) :
     KIsProof E E.rules U k1 lv Γ t ↔ KIsProof E' E'.rules U k1 lv Γ t := by
-  obtain ⟨D, m, hTD, hD, -⟩ := h.ktype
-  have key := KIsProof.iff_chk (lv := lv) hE' hK' hS' hL' hJ' (KWfCtx.mono' hT hR hG hΓ)
-    (Bidir.mono hT hR hG h) (Bidir.mono hT hR hG hTD) (RuleSet.DefEq.mono hR hD)
-  exact ⟨KIsProof.env_mono hT hR hG, fun h' ↦
-    ⟨Γ, t, T, D, m, CtxJoin.refl Γ, hΓ, LEquiv.refl _, h, hTD, hD, key.1 h'⟩⟩
+  obtain ⟨D, m, hTD, hD⟩ := h.ktype
+  have key := KIsProof.iff_chk_obs (lv := lv) hE' hK' hS' hL' hJ' (KWfCtx.mono' hT hR hG hΓ)
+    (Bidir.mono hT hR hG h) (Bidir.mono hT hR hG hTD) (Env.TypeSort.mono hR hG hD).toObs
+  refine ⟨KIsProof.env_mono hT hR hG, fun h' ↦ ?_⟩
+  have hm := key.1 h'
+  rcases hD with ⟨hD, -⟩ | ⟨-, rfl, -⟩
+  · exact ⟨Γ, t, T, D, m, CtxJoin.refl Γ, hΓ, LEquiv.refl _, h, hTD, hD, hm⟩
+  · simp [Level.eval] at hm
 
 /-- On a type inferred in `E`, the environment `E` and an extension of it read the same
 sort. -/
@@ -131,6 +148,20 @@ theorem KIsProp.env_iff {lv : Nat → Nat} {Γ : Ctx} {X D : Term} {m : Level}
     (Bidir.mono hT hR hG h) (RuleSet.DefEq.mono hR hD)
   exact ⟨KIsProp.env_mono hT hR hG, fun h' ↦
     ⟨Γ, X, D, m, CtxJoin.refl Γ, hΓ, LEquiv.refl _, h, hD, key.1 h'⟩⟩
+
+/-- On a type inferring a universe or `Class` in `E`, the environment `E` and an extension of it
+read the same sort. -/
+theorem KIsProp.env_iff_sort {lv : Nat → Nat} {Γ : Ctx} {X D : Term} {m : Level}
+    (hΓ : KWfCtx E E.rules U k1 Γ) (h : Inf E E.rules U k1 Γ X D)
+    (hD : E.TypeSort E.rules U k1 D m) :
+    KIsProp E E.rules U k1 lv Γ X ↔ KIsProp E' E'.rules U k1 lv Γ X := by
+  have key := KIsProp.iff_inf_obs (lv := lv) hE' hK' hS' hL' (KWfCtx.mono' hT hR hG hΓ)
+    (Bidir.mono hT hR hG h) (Env.TypeSort.mono hR hG hD).toObs
+  refine ⟨KIsProp.env_mono hT hR hG, fun h' ↦ ?_⟩
+  have hm := key.1 h'
+  rcases hD with ⟨hD, -⟩ | ⟨-, rfl, -⟩
+  · exact ⟨Γ, X, D, m, CtxJoin.refl Γ, hΓ, LEquiv.refl _, h, hD, hm⟩
+  · simp [Level.eval] at hm
 
 end Sorts
 
@@ -172,59 +203,59 @@ theorem Bidir.sEnvWeak (hE : E.ClosedTypes) (hK : E.KTyped E.rules k1) (hS : E.r
   | const hc hlen hls =>
     intro hΓ ρ
     exact SModel.interp_const_eq_cv (hPf hΓ (.const hc hlen hls)) (by rw [hcv _ _ hc])
-  | piF hA hC₁ hℓ₁ hB hC₂ hℓ₂ ihA ihB =>
+  | piF hA hC₁ hB hC₂ ihA ihB =>
     intro hΓ ρ
     exact SModel.interp_pi_eq
-      (KIsProp.env_iff hT hR hG hE' hK' hS' hL' hΓ (.piF hA hC₁ hℓ₁ hB hC₂ hℓ₂)
+      (KIsProp.env_iff hT hR hG hE' hK' hS' hL' hΓ (.piF hA hC₁ hB hC₂)
         (RuleSet.DefEq.refl _))
-      (ihA hΓ ρ) fun v ↦ ihB (.cons hΓ ⟨_, _, hA, hC₁, hℓ₁⟩) (SemEnv.push ρ v)
-  | infLam hA hC hℓ hb ihA ihb =>
+      (ihA hΓ ρ) fun v ↦ ihB (.cons hΓ ⟨_, _, hA, hC₁⟩) (SemEnv.push ρ v)
+  | infLam hA hC hb ihA ihb =>
     intro hΓ ρ
-    exact SModel.interp_lam_eq (hPf hΓ (.infLam hA hC hℓ hb))
-      (ihA hΓ ρ) fun v ↦ ihb (.cons hΓ ⟨_, _, hA, hC, hℓ⟩) (SemEnv.push ρ v)
+    exact SModel.interp_lam_eq (hPf hΓ (.infLam hA hC hb))
+      (ihA hΓ ρ) fun v ↦ ihb (.cons hΓ ⟨_, _, hA, hC⟩) (SemEnv.push ρ v)
   | infApp hf hC hpi ha ihf ihpi iha =>
     intro hΓ ρ
     exact SModel.interp_app_eq (hPf hΓ (.infApp hf hC hpi ha)) (ihf hΓ ρ) (iha hΓ ρ)
-  | sigmaF hA hC₁ hℓ₁ hB hC₂ hℓ₂ ihA ihB =>
+  | sigmaF hA hC₁ hB hC₂ ihA ihB =>
     intro hΓ ρ
     exact SModel.interp_sigma_eq
-      (KIsProp.env_iff hT hR hG hE' hK' hS' hL' hΓ (.sigmaF hA hC₁ hℓ₁ hB hC₂ hℓ₂)
+      (KIsProp.env_iff hT hR hG hE' hK' hS' hL' hΓ (.sigmaF hA hC₁ hB hC₂)
         (RuleSet.DefEq.refl _))
-      (ihA hΓ ρ) fun v ↦ ihB (.cons hΓ ⟨_, _, hA, hC₁, hℓ₁⟩) (SemEnv.push ρ v)
+      (ihA hΓ ρ) fun v ↦ ihB (.cons hΓ ⟨_, _, hA, hC₁⟩) (SemEnv.push ρ v)
   | infFst hp hC hsig ihp ihsig =>
     intro hΓ ρ
     exact SModel.interp_fst_eq (hPf hΓ (.infFst hp hC hsig)) (ihp hΓ ρ)
   | infSnd hp hC hsig ihp ihsig =>
     intro hΓ ρ
     exact SModel.interp_snd_eq (hPf hΓ (.infSnd hp hC hsig)) (ihp hΓ ρ)
-  | idF hA hC hℓ ha hb ihA iha ihb =>
+  | idF hA hC ha hb ihA iha ihb =>
     intro hΓ ρ
     exact SModel.interp_ident_eq (iha hΓ ρ) (ihb hΓ ρ)
   | infJ hCm hT hM ha hd hb hp ihCm ihM iha ihd ihb ihp =>
     intro hΓ ρ
     exact SModel.interp_jelim_eq (hPf hΓ (.infJ hCm hT hM ha hd hb hp)) (ihd hΓ ρ)
-  | infAnn hA hC hℓ ha ihA iha =>
+  | infAnn hA hC ha ihA iha =>
     intro hΓ ρ
     simp only [SModel.interp]
     exact iha hΓ ρ
-  | chkLam hC hD hℓ₀ hCpi hpi hA hC' hℓ' hAA' hb ihC ihpi ihA ihb =>
+  | chkLam hC hD hCpi hpi hA hC' hAA' hb ihC ihpi ihA ihb =>
     intro hΓ ρ
-    exact SModel.interp_lam_eq (hPc hΓ (.chkLam hC hD hℓ₀ hCpi hpi hA hC' hℓ' hAA' hb))
-      (ihA hΓ ρ) fun v ↦ ihb (.cons hΓ ⟨_, _, hA, hC', hℓ'⟩) (SemEnv.push ρ v)
-  | chkPair hC hD hℓ₀ hCsig hsig ha hb ihC ihsig iha ihb =>
+    exact SModel.interp_lam_eq (hPc hΓ (.chkLam hC hD hCpi hpi hA hC' hAA' hb))
+      (ihA hΓ ρ) fun v ↦ ihb (.cons hΓ ⟨_, _, hA, hC'⟩) (SemEnv.push ρ v)
+  | chkPair hC hD hCsig hsig ha hb ihC ihsig iha ihb =>
     intro hΓ ρ
-    exact SModel.interp_pair_eq (hPc hΓ (.chkPair hC hD hℓ₀ hCsig hsig ha hb))
+    exact SModel.interp_pair_eq (hPc hΓ (.chkPair hC hD hCsig hsig ha hb))
       (iha hΓ ρ) (ihb hΓ ρ)
-  | chkRefl hC hD hℓ₀ hCid hid ha hxa hay ihC ihid iha =>
+  | chkRefl hC hD hCid hid ha hxa hay ihC ihid iha =>
     intro hΓ ρ
     rfl
-  | chkSub hB hD hℓ₀ ha hsub ihB iha ihsub =>
+  | chkSub hB hD ha hsub ihB iha ihsub =>
     intro hΓ ρ
     exact iha hΓ ρ
-  | chkSing _ _ _ _ _ _ _ _ _ _ _ iha =>
+  | chkSing _ _ _ _ _ _ _ _ _ _ iha =>
     intro hΓ ρ
     exact iha hΓ ρ
-  | chkJoin _ _ _ _ _ _ _ _ _ _ _ _ _ _ iha =>
+  | chkJoin _ _ _ _ _ _ _ _ _ _ _ _ _ iha =>
     intro hΓ ρ
     exact iha hΓ ρ
   | subConv _ => trivial
@@ -235,6 +266,37 @@ theorem Bidir.sEnvWeak (hE : E.ClosedTypes) (hK : E.KTyped E.rules k1) (hS : E.r
   | subJoinI => trivial
   | subJoinL => trivial
   | subSing => trivial
+  | recEmptyF hk hw =>
+    intro hΓ ρ
+    rfl
+  | recConsF hk hA hC hu hR hRs hl ihA ihR =>
+    intro hΓ ρ
+    exact SModel.interp_recCons_eq (ihA hΓ ρ) fun v ↦
+      ihR (.cons hΓ ⟨_, _, hA, hC⟩) (SemEnv.push ρ v)
+  | infProj hk hr hC hR hRs hf ihr ihR =>
+    intro hΓ ρ
+    exact SModel.interp_proj_eq (hPf hΓ (.infProj hk hr hC hR hRs hf)) (ihr hΓ ρ)
+  | chkRvalEmpty hk hC hD hCe hw ihC =>
+    intro hΓ ρ
+    simp only [SModel.interp]
+    exact SModel.ifProof_congr (hPc hΓ (.chkRvalEmpty hk hC hD hCe hw)) fun _ ↦ rfl
+  | chkRvalConsHit hk hC hD hCe hRt ha hr ihC ihRt iha ihr =>
+    intro hΓ ρ
+    exact SModel.interp_rvalCons_eq (hPc hΓ (.chkRvalConsHit hk hC hD hCe hRt ha hr))
+      (iha hΓ ρ) (ihr hΓ ρ)
+  | chkRvalConsExtra hk hC hD hCR hR hrec hfresh ha hTT₀ hT₀ hUT hu hr ihC ihR iha ihT₀ ihr =>
+    intro hΓ ρ
+    exact SModel.interp_rvalCons_eq
+      (hPc hΓ (.chkRvalConsExtra hk hC hD hCR hR hrec hfresh ha hTT₀ hT₀ hUT hu hr))
+      (iha hΓ ρ) (ihr hΓ ρ)
+  | subRec => trivial
+  | chkClassMem hk hT hD hTc hc ihT =>
+    intro hΓ ρ
+    exact SModel.interp_const_eq_cv (hPc hΓ (.chkClassMem hk hT hD hTc hc))
+      (by rw [hcv _ _ hc.type?_class])
+  | subClassSet => trivial
+  | subClassVar => trivial
+  | subRef => trivial
 
 /-! ### Dependence on the valuations -/
 
@@ -285,6 +347,7 @@ theorem interp_cv_congr {cv cv' : Name → (Nat → Nat) → M.Val} : ∀ (t : T
       (interp_cv_congr r (fun c hc ↦ h c (.inr hc)) Γ ρ)
   | .proj r _, h, Γ, ρ => interp_proj_eq Iff.rfl (interp_cv_congr r h Γ ρ)
 
+/-- Environments that agree below `k` agree below `k + 1` after a push. -/
 theorem push_agree {k : Nat} {ρ ρ' : Nat → M.Val} (h : ∀ i < k, ρ i = ρ' i) (v : M.Val) :
     ∀ i < k + 1, SemEnv.push ρ v i = SemEnv.push ρ' v i
   | 0, _ => rfl
@@ -326,6 +389,8 @@ theorem interp_closedN_congr {cv : Name → (Nat → Nat) → M.Val} : ∀ (t : 
       (interp_closedN_congr a h.1 Γ hρ) (interp_closedN_congr r h.2 Γ hρ)
   | .proj r _, _, h, Γ, _, _, hρ => interp_proj_eq Iff.rfl (interp_closedN_congr r h Γ hρ)
 
+/-- Environments that agree at the variables occurring under a binder agree, after a push, at
+the variables occurring in its body. -/
 theorem push_agree_occurs {t : Term} {ρ ρ' : Nat → M.Val}
     (h : ∀ i, Occurs (i + 1) t → ρ i = ρ' i) (v : M.Val) :
     ∀ i, Occurs i t → SemEnv.push ρ v i = SemEnv.push ρ' v i

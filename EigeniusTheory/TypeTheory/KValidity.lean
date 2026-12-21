@@ -34,12 +34,12 @@ theorem Inf.sort_inv {Γ : Ctx} {ℓ : Level} {D : Term} (h : Inf E S U k1 Γ (T
 theorem Inf.pi_sort_wf {Γ : Ctx} {A B : Term} {ℓ : Level}
     (h : Inf E S U k1 Γ (Term.pi A B) (Term.sort ℓ)) : ℓ.WF U := by
   cases h with
-  | piF _ _ hℓ₁ _ _ hℓ₂ => exact ⟨hℓ₁, hℓ₂⟩
+  | piF _ hC₁ _ hC₂ => exact ⟨Env.TypeSort.levelWF hC₁, Env.TypeSort.levelWF hC₂⟩
 
 theorem Inf.sigma_sort_wf {Γ : Ctx} {A B : Term} {ℓ : Level}
     (h : Inf E S U k1 Γ (Term.sigma A B) (Term.sort ℓ)) : ℓ.WF U := by
   cases h with
-  | sigmaF _ _ hℓ₁ _ _ hℓ₂ => exact ⟨hℓ₁, hℓ₂⟩
+  | sigmaF _ hC₁ _ hC₂ => exact ⟨Env.TypeSort.levelWF hC₁, Env.TypeSort.levelWF hC₂⟩
 
 /-- The motive of `Id-E` applied to an endpoint and a proof is a type: the motive infers a type
 that reduces to `Π y:A. Id A a y → Sort v`, and the two applications infer `Sort v`. -/
@@ -53,7 +53,7 @@ theorem Inf.jMotive_app (hS : S.Stable) (hL : S.LevelCompat) {Γ : Ctx} {C T A a
   obtain ⟨hA, hInner, -⟩ := Inf.pi_inv hM
   obtain ⟨ℓ', hInner'⟩ := KType.pi_sort hInner
   obtain ⟨-, hSort, -⟩ := Inf.pi_inv hInner'
-  obtain ⟨D, -, hD, -, -⟩ := hSort
+  obtain ⟨D, -, hD, -⟩ := hSort
   obtain ⟨hv, -⟩ := Inf.sort_inv hD
   obtain ⟨-, ha, -, -⟩ := Inf.ident_inv (KType.ident_sort (Chk.ktype hp))
   have hCb : Inf E S U k1 Γ (Term.app C b)
@@ -70,7 +70,7 @@ theorem Inf.jMotive_app (hS : S.Stable) (hL : S.LevelCompat) {Γ : Ctx} {C T A a
   have hp' : Chk E S U k1 Γ p (Term.ident A a (Term.ann b A)) := Chk.conv' hS hL hp
     (RuleSet.DefEq.ident (RuleSet.DefEq.refl _) (RuleSet.DefEq.refl _)
       (RuleSet.DefEq.of_erase_eq rfl)) hIdb
-  exact ⟨_, v, .infApp hCb (RuleSet.DefEq.refl _) hNℓ hp', RuleSet.DefEq.refl _, hv⟩
+  exact ⟨_, v, .infApp hCb (RuleSet.DefEq.refl _) hNℓ hp', .sort (RuleSet.DefEq.refl _) hv⟩
 
 /-! ### Weakening by a whole context -/
 
@@ -98,8 +98,8 @@ theorem Chk.weakenMany (hE : E.ClosedTypes) {Γ₁ : Ctx} {a A : Term} (Γ₂ : 
 
 theorem KType.weakenMany (hE : E.ClosedTypes) {Γ₁ : Ctx} {A : Term} (Γ₂ : Ctx)
     (h : KType E S U k1 Γ₁ A) : KType E S U k1 (Γ₂ ++ Γ₁) (A.liftN Γ₂.length) := by
-  obtain ⟨D, ℓ, hD, hDℓ, hℓ⟩ := h
-  exact ⟨_, _, Inf.weakenMany hE Γ₂ hD, RuleSet.DefEq.liftN hDℓ _ 0, hℓ⟩
+  obtain ⟨D, ℓ, hD, hDℓ⟩ := h
+  exact ⟨_, _, Inf.weakenMany hE Γ₂ hD, hDℓ.liftN Γ₂.length 0⟩
 
 /-! ### Validity -/
 
@@ -115,21 +115,32 @@ theorem Bidir.validMotive (hE : E.ClosedTypes) (hK : E.KTyped S k1) (hS : S.Stab
   | var hi => intro hΓ; exact hΓ.lookup hE hi
   | sort hℓ => intro _; exact KType.sort hℓ
   | const hc _ hls => intro _; exact KType.const hE hK hc hls
-  | piF _ _ hℓ₁ _ _ hℓ₂ _ _ => intro _; exact KType.sort ⟨hℓ₁, hℓ₂⟩
-  | infLam hA hC hℓ _ _ ihb =>
+  | piF _ hC₁ _ hC₂ _ _ =>
+    intro _; exact KType.sort ⟨Env.TypeSort.levelWF hC₁, Env.TypeSort.levelWF hC₂⟩
+  | infLam hA hC _ _ ihb =>
     intro hΓ
-    exact KType.pi ⟨_, _, hA, hC, hℓ⟩ (ihb (hΓ.cons ⟨_, _, hA, hC, hℓ⟩))
+    exact KType.pi ⟨_, _, hA, hC⟩ (ihb (hΓ.cons ⟨_, _, hA, hC⟩))
   | infApp _ _ hPi ha _ _ _ =>
     intro _
     exact KType.subst₀ hE (Inf.pi_inv hPi).2.1 (Chk.inf_ann ha)
-  | sigmaF _ _ hℓ₁ _ _ hℓ₂ _ _ => intro _; exact KType.sort ⟨hℓ₁, hℓ₂⟩
+  | sigmaF _ hC₁ _ hC₂ _ _ =>
+    intro _; exact KType.sort ⟨Env.TypeSort.levelWF hC₁, Env.TypeSort.levelWF hC₂⟩
   | infFst _ _ hSig _ _ => intro _; exact (Inf.sigma_inv hSig).1
   | infSnd hp hC hSig _ _ =>
     intro _
     exact KType.subst₀ hE (Inf.sigma_inv hSig).2.1 (.infFst hp hC hSig)
-  | idF _ _ _ _ _ _ _ _ => intro _; exact KType.sort trivial
+  | idF _ _ _ _ _ _ _ => intro _; exact KType.sort trivial
   | infJ hC hT hM _ _ hb hp _ _ _ _ _ _ => intro _; exact Inf.jMotive_app hS hL hC hT hM hb hp
-  | infAnn hA hC hℓ _ _ _ => intro _; exact ⟨_, _, hA, hC, hℓ⟩
+  | infAnn hA hC _ _ _ => intro _; exact ⟨_, _, hA, hC⟩
+  | recEmptyF _ hw => intro _; exact KType.sort hw
+  | recConsF _ hA hC₁ _ _ _ _ _ ihR =>
+    intro hΓ
+    obtain ⟨_, _, hD, -⟩ := ihR (hΓ.cons ⟨_, _, hA, hC₁⟩)
+    exact KType.sort (Inf.sort_inv hD).1
+  | infProj hk hr hCR hRs hR hf _ _ =>
+    intro _
+    obtain ⟨fs, rfl, hnd⟩ := Term.IsRecTy.exists_mkRecTy hR
+    exact Inf.recFieldType?_ktype hE hnd hRs (fun k B hk' ↦ .infProj hk hr hCR hRs hR hk') hf
   | _ => trivial
 
 /-- Validity: in a well-formed context, the type inferred for a term is a type. -/

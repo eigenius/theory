@@ -41,6 +41,8 @@ public import EigeniusTheory.TypeTheory.Identity
 public import EigeniusTheory.TypeTheory.FalseDecl
 public import EigeniusTheory.TypeTheory.Inconsistency
 public import EigeniusTheory.TypeTheory.Bidirectional
+public import EigeniusTheory.TypeTheory.Renaming
+public import EigeniusTheory.TypeTheory.RecCanonical
 public import EigeniusTheory.TypeTheory.BidirSubstitution
 public import EigeniusTheory.TypeTheory.BidirConv
 public import EigeniusTheory.TypeTheory.KTypes
@@ -58,6 +60,7 @@ public import EigeniusTheory.TypeTheory.ModelStructure
 public import EigeniusTheory.TypeTheory.Interpretation
 public import EigeniusTheory.TypeTheory.KUnique
 public import EigeniusTheory.TypeTheory.KSorts
+public import EigeniusTheory.TypeTheory.KRecords
 public import EigeniusTheory.TypeTheory.KProofs
 public import EigeniusTheory.TypeTheory.KStrata
 public import EigeniusTheory.TypeTheory.SModel
@@ -112,6 +115,7 @@ public import EigeniusTheory.Checking.WeakHead
 public import EigeniusTheory.Checking.EnvShape
 public import EigeniusTheory.Checking.TypedReducts
 public import EigeniusTheory.Checking.GraphTypes
+public import EigeniusTheory.Checking.Principal
 public import EigeniusTheory.Checking.Algorithmic
 public import EigeniusTheory.Checking.AlgCompleteness
 public import EigeniusTheory.Checking.Procedure

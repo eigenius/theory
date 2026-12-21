@@ -87,7 +87,7 @@ theorem set_typed {E : Env} {Γ : Ctx} {c : Name} (hΓ : WfCtx E E.rules 0 Γ)
 /-- The same in K₁. -/
 theorem set_ktype {E : Env} {Γ : Ctx} {c : Name} (h : E.type? c = some (0, sort (.succ .zero))) :
     KType E E.rules 0 true Γ (const c []) :=
-  ⟨_, _, .const h rfl (by simp), RuleSet.DefEq.refl _, by decide⟩
+  ⟨_, _, .const h rfl (by simp), .sort (RuleSet.DefEq.refl _) (by decide)⟩
 
 theorem set_inf {E : Env} {Γ : Ctx} {c : Name} (h : E.type? c = some (0, sort (.succ .zero))) :
     Inf E E.rules 0 true Γ (const c []) (sort (.succ .zero)) :=
@@ -128,7 +128,7 @@ theorem code_admissible : codeDecl.Admissible dataEnv where
   elim _ := Or.inl (le_refl _)
 
 theorem code_kchecked : codeDecl.KChecked dataEnv where
-  family := ⟨_, _, .sort (by decide), RuleSet.DefEq.refl _, by decide⟩
+  family := ⟨_, _, .sort (by decide), .sort (RuleSet.DefEq.refl _) (by decide)⟩
   ctors c hc := by
     have hN : (codeDecl.withFamily dataEnv).type? "Nat" = some (0, sort (.succ .zero)) := rfl
     have hC : (codeDecl.withFamily dataEnv).type? "Code" = some (0, sort (.succ .zero)) := rfl
@@ -144,10 +144,10 @@ theorem code_kchecked : codeDecl.KChecked dataEnv where
     have hC : (codeDecl.withFamily dataEnv).type? "Code" = some (0, sort (.succ .zero)) := rfl
     simp only [codeDecl, List.mem_cons, List.not_mem_nil, or_false] at hc
     rcases hc with rfl | rfl
-    · exact ⟨⟨_, _, set_inf hN, RuleSet.DefEq.refl _, set_le⟩, trivial⟩
-    · exact ⟨⟨_, _, set_inf hC, RuleSet.DefEq.refl _, set_le⟩,
-        ⟨_, _, set_inf hC, RuleSet.DefEq.refl _, set_le⟩,
-        ⟨_, _, set_inf hN, RuleSet.DefEq.refl _, set_le⟩, trivial⟩
+    · exact ⟨⟨_, _, set_inf hN, .sort (RuleSet.DefEq.refl _) (by decide), set_le⟩, trivial⟩
+    · exact ⟨⟨_, _, set_inf hC, .sort (RuleSet.DefEq.refl _) (by decide), set_le⟩,
+        ⟨_, _, set_inf hC, .sort (RuleSet.DefEq.refl _) (by decide), set_le⟩,
+        ⟨_, _, set_inf hN, .sort (RuleSet.DefEq.refl _) (by decide), set_le⟩, trivial⟩
   elim _ := Or.inl (le_refl _)
 
 /-! #### `JTerm` -/
@@ -195,7 +195,7 @@ theorem jterm_admissible : jtermDecl.Admissible codeEnv where
   elim _ := Or.inl (le_refl _)
 
 theorem jterm_kchecked : jtermDecl.KChecked codeEnv where
-  family := ⟨_, _, .sort (by decide), RuleSet.DefEq.refl _, by decide⟩
+  family := ⟨_, _, .sort (by decide), .sort (RuleSet.DefEq.refl _) (by decide)⟩
   ctors c hc := by
     have hN : (jtermDecl.withFamily codeEnv).type? "Nat" = some (0, sort (.succ .zero)) := rfl
     have hC : (jtermDecl.withFamily codeEnv).type? "Code" = some (0, sort (.succ .zero)) := rfl
@@ -222,15 +222,15 @@ theorem jterm_kchecked : jtermDecl.KChecked codeEnv where
     have hJ : (jtermDecl.withFamily codeEnv).type? "JTerm" = some (0, sort (.succ .zero)) := rfl
     simp only [jtermDecl, List.mem_cons, List.not_mem_nil, or_false] at hc
     rcases hc with rfl | rfl | rfl | rfl | rfl | rfl
-    · exact ⟨⟨_, _, set_inf hN, RuleSet.DefEq.refl _, set_le⟩, trivial⟩
-    · exact ⟨⟨_, _, set_inf hN, RuleSet.DefEq.refl _, set_le⟩, trivial⟩
-    · exact ⟨⟨_, _, set_inf hN, RuleSet.DefEq.refl _, set_le⟩, trivial⟩
-    · exact ⟨⟨_, _, set_inf hJ, RuleSet.DefEq.refl _, set_le⟩,
-        ⟨_, _, set_inf hJ, RuleSet.DefEq.refl _, set_le⟩, trivial⟩
-    · exact ⟨⟨_, _, set_inf hJ, RuleSet.DefEq.refl _, set_le⟩,
-        ⟨_, _, set_inf hJ, RuleSet.DefEq.refl _, set_le⟩, trivial⟩
-    · exact ⟨⟨_, _, set_inf hC, RuleSet.DefEq.refl _, set_le⟩,
-        ⟨_, _, set_inf hJ, RuleSet.DefEq.refl _, set_le⟩, trivial⟩
+    · exact ⟨⟨_, _, set_inf hN, .sort (RuleSet.DefEq.refl _) (by decide), set_le⟩, trivial⟩
+    · exact ⟨⟨_, _, set_inf hN, .sort (RuleSet.DefEq.refl _) (by decide), set_le⟩, trivial⟩
+    · exact ⟨⟨_, _, set_inf hN, .sort (RuleSet.DefEq.refl _) (by decide), set_le⟩, trivial⟩
+    · exact ⟨⟨_, _, set_inf hJ, .sort (RuleSet.DefEq.refl _) (by decide), set_le⟩,
+        ⟨_, _, set_inf hJ, .sort (RuleSet.DefEq.refl _) (by decide), set_le⟩, trivial⟩
+    · exact ⟨⟨_, _, set_inf hJ, .sort (RuleSet.DefEq.refl _) (by decide), set_le⟩,
+        ⟨_, _, set_inf hJ, .sort (RuleSet.DefEq.refl _) (by decide), set_le⟩, trivial⟩
+    · exact ⟨⟨_, _, set_inf hC, .sort (RuleSet.DefEq.refl _) (by decide), set_le⟩,
+        ⟨_, _, set_inf hJ, .sort (RuleSet.DefEq.refl _) (by decide), set_le⟩, trivial⟩
   elim _ := Or.inl (le_refl _)
 
 end JDecls
@@ -1421,7 +1421,7 @@ theorem jEnv_freshFor {X : Name → Prop} (hX : ∀ c, X c → c ∉ jEnv.boundN
   unbound c hc := List.find?_eq_none.mpr fun d hd hcd ↦
     hX c hc (List.mem_flatMap.mpr ⟨d, hd, by simpa using hcd⟩)
   type {c n A} h x hm hx := by
-    obtain ⟨D, ℓ, hinf, -, -⟩ := jEnv_kchecked.ktyped jEnv_wf c n A h
+    obtain ⟨D, ℓ, hinf, -⟩ := jEnv_kchecked.ktyped jEnv_wf c n A h
     obtain ⟨y, hy⟩ := hinf.mentions hm
     exact hX x hx (bound_of_type? hy)
   body {c b} h := by

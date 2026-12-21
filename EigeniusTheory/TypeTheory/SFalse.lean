@@ -83,7 +83,7 @@ theorem falseEnv_ktyped : falseEnv.KTyped falseEnv.rules true := by
   by_cases h₁ : c = "False"
   · rw [ite_eq_left h₁] at hc
     cases hc
-    exact ⟨_, _, .sort trivial, RuleSet.DefEq.refl _, trivial⟩
+    exact ⟨_, _, .sort trivial, .sort (RuleSet.DefEq.refl _) trivial⟩
   · by_cases h₂ : c = "recFalse"
     · rw [ite_eq_right h₁, ite_eq_left h₂] at hc
       cases hc
@@ -91,7 +91,7 @@ theorem falseEnv_ktyped : falseEnv.KTyped falseEnv.rules true := by
         (fun c n A hc ↦ by simp [Env.type?, Env.find?] at hc)
         (fun c _ ↦ by simp [Env.find?])
         (by simp [IndDecl.NamesDistinct, IndDecl.names, falseDecl])
-        ⟨_, _, .sort trivial, RuleSet.DefEq.refl _, trivial⟩
+        ⟨_, _, .sort trivial, .sort (RuleSet.DefEq.refl _) trivial⟩
         (fun c hc ↦ by simp [falseDecl] at hc)
     · rw [ite_eq_right h₁, ite_eq_right h₂] at hc
       cases hc

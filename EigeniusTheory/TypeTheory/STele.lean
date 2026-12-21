@@ -32,41 +32,6 @@ namespace SModel
 
 variable {M : SModel.{u}}
 
-/-- The environment extended by a list of values, innermost first. -/
-def pushAll (ρ : Nat → M.Val) : List M.Val → Nat → M.Val
-  | [] => ρ
-  | v :: vs => SemEnv.push (pushAll ρ vs) v
-
-@[simp] theorem pushAll_nil (ρ : Nat → M.Val) : pushAll ρ [] = ρ := rfl
-@[simp] theorem pushAll_cons (ρ : Nat → M.Val) (v : M.Val) (vs : List M.Val) :
-    pushAll ρ (v :: vs) = SemEnv.push (pushAll ρ vs) v := rfl
-
-theorem pushAll_append (ρ : Nat → M.Val) (vs₂ : List M.Val) : ∀ vs₁ : List M.Val,
-    pushAll ρ (vs₁ ++ vs₂) = pushAll (pushAll ρ vs₂) vs₁
-  | [] => rfl
-  | v :: vs₁ => by simp only [List.cons_append, pushAll_cons, pushAll_append ρ vs₂ vs₁]
-
-theorem pushAll_lt (ρ : Nat → M.Val) : ∀ {vs : List M.Val} {i : Nat} (h : i < vs.length),
-    pushAll ρ vs i = vs[i]
-  | _ :: _, 0, _ => rfl
-  | _ :: vs, i + 1, h => pushAll_lt ρ (vs := vs) (by simp at h; omega)
-
-theorem pushAll_ge (ρ : Nat → M.Val) : ∀ {vs : List M.Val} {i : Nat}, vs.length ≤ i →
-    pushAll ρ vs i = ρ (i - vs.length)
-  | [], _, _ => by simp
-  | _ :: vs, i + 1, h => by
-    simp only [pushAll_cons, SemEnv.push, List.length_cons, Nat.add_sub_add_right]
-    exact pushAll_ge ρ (vs := vs) (by simp at h; omega)
-  | _ :: _, 0, h => by simp at h
-
-theorem dropEnv_pushAll (ρ : Nat → M.Val) (hs : List M.Val) :
-    SemEnv.dropEnv hs.length (pushAll ρ hs) = ρ := by
-  funext i
-  simp only [SemEnv.dropEnv]
-  rw [pushAll_ge _ (by omega)]
-  congr 1
-  omega
-
 variable (M) (E : Env) (S : RuleSet) (U : Nat) (k1 : Bool) (cv : Name → (Nat → Nat) → M.Val)
   (lv : Nat → Nat)
 
@@ -615,7 +580,7 @@ theorem _root_.Eigenius.KIsProp.pis_iff {Γ : Ctx} (hΓ : KWfCtx E S U k1 Γ) :
   | A :: Θ, T, hT => by
     rw [pis_cons] at hT ⊢
     obtain ⟨hΘΓ, hpi⟩ := KType.pis_inv hΓ hT
-    obtain ⟨D₀, ℓ₀, hpiD, -, -⟩ := hpi
+    obtain ⟨D₀, ℓ₀, hpiD, -⟩ := hpi
     rw [KIsProp.pis_iff hΓ hT, KIsProp.pi_iff hE hK hS hL hΘΓ hpiD]
     rfl
 
@@ -624,63 +589,28 @@ theorem _root_.Eigenius.KIsProp.not_pis_sort {Γ : Ctx} (hΓ : KWfCtx E S U k1 �
     {ℓ : Level} (h : KType E S U k1 Γ (pis Θ (sort ℓ))) :
     ¬ KIsProp E S U k1 lv Γ (pis Θ (sort ℓ)) := by
   rw [KIsProp.pis_iff hE hK hS hL hΓ h]
-  obtain ⟨hΘΓ, D, m, hD, -, -⟩ := KType.pis_inv hΓ h
+  obtain ⟨hΘΓ, D, m, hD, -⟩ := KType.pis_inv hΓ h
   exact KIsProp.not_sort hE hK hS hL hΘΓ (Inf.sort_inv hD).1
-
-omit hE hK hS hL in
-theorem liftEnv_pushAll (ρ : Nat → M.Val) (u : M.Val) (us vs : List M.Val) :
-    SemEnv.liftEnv 1 vs.length (pushAll (pushAll ρ (u :: us)) vs) = pushAll (pushAll ρ us) vs := by
-  funext i
-  unfold SemEnv.liftEnv
-  split_ifs with h
-  · rw [pushAll_lt _ h, pushAll_lt _ h]
-  · rw [pushAll_ge (pushAll ρ (u :: us)) (show vs.length ≤ 1 + i by omega),
-      pushAll_ge (pushAll ρ us) (show vs.length ≤ i by omega), pushAll_cons]
-    have : 1 + i - vs.length = (i - vs.length) + 1 := by omega
-    rw [this]
-    rfl
-
-/-- Weakening of the interpretation by a telescope `Δ` inserted below `Θ`: the lifted term reads
-the environment without the values of `Δ`. -/
-theorem interp_weakenMid (hJ : SortJoin E S U k1) {Θ Γ : Ctx} {t T : Term}
-    (ht : Chk E S U k1 (Θ ++ Γ) t T) (hΘΓ : KWfCtx E S U k1 (Θ ++ Γ)) :
-    ∀ (Δ : Ctx), KWfCtx E S U k1 (Δ ++ Γ) → ∀ (ρ : Nat → M.Val) (us vs : List M.Val),
-      us.length = Δ.length → vs.length = Θ.length →
-      M.interp E S U k1 cv lv (liftTele Δ.length 0 Θ ++ Δ ++ Γ) (t.liftN Δ.length Θ.length)
-        (pushAll (pushAll ρ us) vs) = M.interp E S U k1 cv lv (Θ ++ Γ) t (pushAll ρ vs)
-  | [], _, ρ, [], vs, _, _ => by simp [liftTele_zero]
-  | [], _, _, _ :: _, _, hus, _ => by simp at hus
-  | _ :: _, _, _, [], _, hus, _ => by simp at hus
-  | B :: Δ, hΔ, ρ, u :: us, vs, hus, hvs => by
-    have hΔ' : KWfCtx E S U k1 (Δ ++ Γ) := hΔ.tail
-    have ih := interp_weakenMid hJ ht hΘΓ Δ hΔ' ρ us vs (by simpa using hus) hvs
-    have hj : Chk E S U k1 (liftTele Δ.length 0 Θ ++ Δ ++ Γ) (t.liftN Δ.length Θ.length)
-        (T.liftN Δ.length Θ.length) := Chk.weakenMid hE ht Δ
-    have hins := Ctx.InsertAt.tele B (Δ ++ Γ) (liftTele Δ.length 0 Θ)
-    rw [liftTele_length, liftTele_liftTele] at hins
-    have hΓj : KWfCtx E S U k1 (liftTele Δ.length 0 Θ ++ Δ ++ Γ) := KWfCtx.weakenMid hE hΔ' hΘΓ
-    have hΓ' : KWfCtx E S U k1 (liftTele (Δ.length + 1) 0 Θ ++ B :: (Δ ++ Γ)) := by
-      have := KWfCtx.weakenMid hE hΔ hΘΓ
-      simpa [List.append_assoc] using this
-    have hw := Bidir.sWeak (M := M) (cv := cv) (lv := lv) hE hK hS hL hJ hj
-      (by simpa [List.append_assoc] using hΓj) (by simpa [List.append_assoc] using hins) hΓ'
-      (pushAll (pushAll ρ (u :: us)) vs)
-    have hlift : (t.liftN Δ.length Θ.length).liftN 1 Θ.length = t.liftN (Δ.length + 1) Θ.length :=
-      liftN'_liftN' (Nat.le_refl _) (Nat.le_add_left _ _)
-    rw [hlift, ← hvs, liftEnv_pushAll, hvs] at hw
-    simpa [List.append_assoc] using hw.trans ih
 
 /-- Whether a type is a proposition does not change under weakening by a telescope inserted
 below `Θ`. -/
+theorem KIsProp.weakenMid_obs' {Θ Γ : Ctx} {X D : Term} {m : Level} (Δ : Ctx)
+    (hΘΓ : KWfCtx E S U k1 (Θ ++ Γ)) (hΔΓ : KWfCtx E S U k1 (Δ ++ Γ))
+    (h : Inf E S U k1 (Θ ++ Γ) X D) (hD : ObsTypeSort E S k1 D m) :
+    KIsProp E S U k1 lv (Θ ++ Γ) X ↔
+      KIsProp E S U k1 lv (liftTele Δ.length 0 Θ ++ Δ ++ Γ) (X.liftN Δ.length Θ.length) := by
+  have h' := Inf.weakenMid hE h Δ
+  rw [KIsProp.iff_inf_obs hE hK hS hL hΘΓ h hD,
+    KIsProp.iff_inf_obs hE hK hS hL (KWfCtx.weakenMid hE hΔΓ hΘΓ) h' (hD.liftN _ _)]
+
+/-- Whether a type of a universe is a proposition does not change under weakening by a
+telescope inserted below `Θ`. -/
 theorem KIsProp.weakenMid' {Θ Γ : Ctx} {X D : Term} {m : Level} (Δ : Ctx)
     (hΘΓ : KWfCtx E S U k1 (Θ ++ Γ)) (hΔΓ : KWfCtx E S U k1 (Δ ++ Γ))
     (h : Inf E S U k1 (Θ ++ Γ) X D) (hD : S.DefEq D (sort m)) :
     KIsProp E S U k1 lv (Θ ++ Γ) X ↔
-      KIsProp E S U k1 lv (liftTele Δ.length 0 Θ ++ Δ ++ Γ) (X.liftN Δ.length Θ.length) := by
-  have h' := Inf.weakenMid hE h Δ
-  rw [KIsProp.iff_inf hE hK hS hL hΘΓ h hD,
-    KIsProp.iff_inf hE hK hS hL (KWfCtx.weakenMid hE hΔΓ hΘΓ) h'
-      (by simpa [liftN] using RuleSet.DefEq.liftN hD Δ.length Θ.length)]
+      KIsProp E S U k1 lv (liftTele Δ.length 0 Θ ++ Δ ++ Γ) (X.liftN Δ.length Θ.length) :=
+  KIsProp.weakenMid_obs' hE hK hS hL Δ hΘΓ hΔΓ h (Or.inl hD)
 
 /-- A telescope over `Γ` corresponds to its lift over a telescope `Δ` inserted below it, at the
 environment extended by values of `Δ`. -/
@@ -692,13 +622,13 @@ theorem teleCorr_weakenMid (hJ : SortJoin E S U k1) {Γ Δ : Ctx} (hΔ : KWfCtx 
   | A :: Θ, h => by
     cases h with
     | cons hΘ hA =>
-      obtain ⟨D, m, hAD, hDm, -⟩ := hA
+      obtain ⟨D, m, hAD, hDm⟩ := hA
       refine ⟨teleCorr_weakenMid hJ hΔ hus hΘ, fun vs hvs ↦ ?_, ?_⟩
       · rw [liftTele_length] at hvs
-        have := interp_weakenMid hE hK hS hL (cv := cv) (lv := lv) hJ
+        have := interp_weakenMid (cv := cv) (lv := lv) hE hK hS hL hJ
           (Inf.chk_self hAD (Inf.valid hE hK hS hL hΘ hAD)) hΘ Δ hΔ ρ us vs hus hvs
         simpa [List.append_assoc] using this
-      · have := KIsProp.weakenMid' hE hK hS hL (lv := lv) Δ hΘ hΔ hAD hDm
+      · have := KIsProp.weakenMid_obs' hE hK hS hL (lv := lv) Δ hΘ hΔ hAD hDm.toObs
         simpa [List.append_assoc] using this.symm
 
 /-- A telescope typed with `n` level parameters corresponds to its level instance, read with `U`
@@ -712,11 +642,11 @@ theorem teleCorr_instL {U n : Nat} (hJU : SortJoin E S U k1) (hJn : SortJoin E S
   | A :: Θ, h => by
     cases h with
     | cons hΘ hA =>
-      obtain ⟨D, m, hAD, hDm, -⟩ := hA
+      obtain ⟨D, m, hAD, hDm⟩ := hA
       refine ⟨teleCorr_instL hJU hJn hls lv hΘ, fun vs _ ↦ ?_, ?_⟩
       · have := Bidir.sInstL (M := M) (cv := cv) hE hK hS hL hJU hJn hls lv hAD hΘ (pushAll ρ vs)
         simpa [Ctx.instL] using this
-      · have := KIsProp.instL hE hK hS hL (lv := lv) hls hΘ hAD hDm
+      · have := KIsProp.instL_obs hE hK hS hL (lv := lv) hls hΘ hAD hDm
         simpa [Ctx.instL] using this
 
 /-- Where the codomain is not a proposition, the curried code of a function into the codomain
@@ -735,7 +665,7 @@ theorem pis_mem_lamTele {Γ : Ctx} {ρ : Nat → M.Val} (hΓ : KWfCtx E S U k1 �
   | A :: Δ, T, F, hT, hnp, hD, hF => by
     rw [pis_cons] at hT
     obtain ⟨hΔΓ, hpi⟩ := KType.pis_inv hΓ hT
-    obtain ⟨D₀, ℓ₀, hpiD, -, -⟩ := hpi
+    obtain ⟨D₀, ℓ₀, hpiD, -⟩ := hpi
     have hnp' : ¬ KIsProp E S U k1 lv (Δ ++ Γ) (pi A T) := by
       rw [KIsProp.pi_iff hE hK hS hL hΔΓ hpiD]
       exact hnp
@@ -770,7 +700,7 @@ theorem pis_mem_empty {Γ : Ctx} {ρ : Nat → M.Val} (hΓ : KWfCtx E S U k1 Γ)
   | A :: Δ, T, hT, hp, hD, hF => by
     rw [pis_cons] at hT
     obtain ⟨hΔΓ, hpi⟩ := KType.pis_inv hΓ hT
-    obtain ⟨D₀, ℓ₀, hpiD, -, -⟩ := hpi
+    obtain ⟨D₀, ℓ₀, hpiD, -⟩ := hpi
     have hp' : KIsProp E S U k1 lv (Δ ++ Γ) (pi A T) := by
       rw [KIsProp.pi_iff hE hK hS hL hΔΓ hpiD]
       exact hp
@@ -808,7 +738,7 @@ theorem mem_pis_lamTele {Γ : Ctx} {ρ : Nat → M.Val} (hΓ : KWfCtx E S U k1 �
     rw [pis_cons] at hT hW
     have hD := hDΔ.1
     obtain ⟨hΔΓ, hpi⟩ := KType.pis_inv hΓ hT
-    obtain ⟨D₀, ℓ₀, hpiD, -, -⟩ := hpi
+    obtain ⟨D₀, ℓ₀, hpiD, -⟩ := hpi
     have hnp' : ¬ KIsProp E S U k1 lv (Δ ++ Γ) (pi A T) := by
       rw [KIsProp.pi_iff hE hK hS hL hΔΓ hpiD]
       exact hnp
@@ -861,7 +791,7 @@ theorem mem_pis_empty {Γ : Ctx} {ρ : Nat → M.Val} (hΓ : KWfCtx E S U k1 Γ)
           M.empty ∈ M.El W'
   | [], A, T, W, v, hT, hp, hW, hv => by
     simp only [pis_cons, pis_nil] at hT hW
-    obtain ⟨D₀, ℓ₀, hpiD, -, -⟩ := hT
+    obtain ⟨D₀, ℓ₀, hpiD, -⟩ := hT
     have hp' : KIsProp E S U k1 lv Γ (pi A T) := by
       rw [KIsProp.pi_iff hE hK hS hL hΓ hpiD]
       exact hp
@@ -885,7 +815,7 @@ theorem mem_pis_empty {Γ : Ctx} {ρ : Nat → M.Val} (hΓ : KWfCtx E S U k1 Γ)
     rw [pis_cons] at hT hW
     have hp' : KIsProp E S U k1 lv ((B :: Δ) ++ Γ) (pi A T) := by
       obtain ⟨hΔΓ, hpi⟩ := KType.pis_inv hΓ hT
-      obtain ⟨D₀, ℓ₀, hpiD, -, -⟩ := hpi
+      obtain ⟨D₀, ℓ₀, hpiD, -⟩ := hpi
       rw [KIsProp.pi_iff hE hK hS hL hΔΓ hpiD]
       exact hp
     obtain ⟨hve, hrest⟩ := mem_pis_empty hΓ hT hp' hW hv
@@ -916,7 +846,7 @@ theorem appVals_mem_pis {Γ : Ctx} {ρ : Nat → M.Val} (hΓ : KWfCtx E S U k1 �
   | A :: Δ, T, W, m, w :: ws, hT, hnp, hW, hm, ⟨hws, a, ha, hw, _⟩ => by
     rw [pis_cons] at hT hW
     obtain ⟨hΔΓ, hpi⟩ := KType.pis_inv hΓ hT
-    obtain ⟨D₀, ℓ₀, hpiD, -, -⟩ := hpi
+    obtain ⟨D₀, ℓ₀, hpiD, -⟩ := hpi
     have hnp' : ¬ KIsProp E S U k1 lv (Δ ++ Γ) (pi A T) := by
       rw [KIsProp.pi_iff hE hK hS hL hΔΓ hpiD]
       exact hnp
@@ -947,7 +877,7 @@ theorem appVals_mem_pis_inv {Γ : Ctx} {ρ : Nat → M.Val} (hΓ : KWfCtx E S U 
   | A :: Δ, T, W, m, y, w :: ws, hT, hnp, hW, hm, hlen, hy => by
     rw [pis_cons] at hT hW
     obtain ⟨hΔΓ, hpi⟩ := KType.pis_inv hΓ hT
-    obtain ⟨D₀, ℓ₀, hpiD, -, -⟩ := hpi
+    obtain ⟨D₀, ℓ₀, hpiD, -⟩ := hpi
     have hnp' : ¬ KIsProp E S U k1 lv (Δ ++ Γ) (pi A T) := by
       rw [KIsProp.pi_iff hE hK hS hL hΔΓ hpiD]
       exact hnp
@@ -1008,10 +938,10 @@ theorem teleSame_envWeak (hE : E.ClosedTypes) (hK : E.KTyped E.rules k1) (hS : E
   | A :: Θ, h => by
     cases h with
     | cons hΘ hA =>
-      obtain ⟨D, m, hAD, hDm, -⟩ := hA
+      obtain ⟨D, m, hAD, hDm⟩ := hA
       exact ⟨teleSame_envWeak hE hK hS hL hT hR hG hE' hK' hS' hL' hJ' hcv lv hΘ,
         fun ρ ↦ Bidir.sEnvWeak hE hK hS hL hT hR hG hE' hK' hS' hL' hJ' hcv lv hAD hΘ ρ,
-        KIsProp.env_iff hT hR hG hE' hK' hS' hL' hΘ hAD hDm⟩
+        KIsProp.env_iff_sort hT hR hG hE' hK' hS' hL' hΘ hAD hDm⟩
 
 
 variable (M) in
@@ -1036,13 +966,13 @@ include hE hK hJ
 /-- Extending an environment at a variable of a type. -/
 theorem envOfC_push {Γ : Ctx} {ρ : Nat → M.Val}
     (hΓ : KWfCtx E E.rules U k1 Γ) (hρ : EnvOfC M E U k1 cv lv Γ ρ) {A D : Term} {ℓ : Level}
-    (hA : Inf E E.rules U k1 Γ A D) (hD : E.rules.DefEq D (sort ℓ)) (hℓ : ℓ.WF U)
+    (hA : Inf E E.rules U k1 Γ A D) (hD : E.TypeSort E.rules U k1 D ℓ)
     {a v : M.Val} (ha : M.interp E E.rules U k1 cv lv Γ A ρ = some a) (hv : v ∈ M.El a)
     (hpa : KIsProp E E.rules U k1 lv Γ A → M.IsProp a) :
     EnvOfC M E U k1 cv lv (A :: Γ) (SemEnv.push ρ v) := by
   have hS : E.rules.Stable := Env.rules_stable E
   have hL : E.rules.LevelCompat := Env.rules_levelCompat E
-  have hΓA : KWfCtx E E.rules U k1 (A :: Γ) := .cons hΓ ⟨_, _, hA, hD, hℓ⟩
+  have hΓA : KWfCtx E E.rules U k1 (A :: Γ) := .cons hΓ ⟨_, _, hA, hD⟩
   have hW : Ctx.InsertAt A Γ 0 Γ (A :: Γ) := .zero
   intro i B hB
   cases hB with
@@ -1051,15 +981,15 @@ theorem envOfC_push {Γ : Ctx} {ρ : Nat → M.Val}
       (SemEnv.push ρ v)
     rw [SemEnv.liftEnv_one_zero_push] at hw
     refine ⟨a, by rw [lift, hw, ha], hv, fun hp ↦ hpa ?_⟩
-    exact (KIsProp.weaken hE hK hS hL hW hΓ hΓA hA hD).mpr hp
+    exact (KIsProp.weaken_obs hE hK hS hL hW hΓ hΓA hA hD.toObs).mpr hp
   | @succ _ j B' _ hB' =>
     obtain ⟨w, hw, hjw, hpw⟩ := hρ j B' hB'
-    obtain ⟨D', ℓ', hB'D, hD', -⟩ := KWfCtx.lookup hE hΓ hB'
+    obtain ⟨D', ℓ', hB'D, hD'⟩ := KWfCtx.lookup hE hΓ hB'
     have hw' := Bidir.sWeak (M := M) (cv := cv) (lv := lv) hE hK hS hL hJ hB'D hΓ hW hΓA
       (SemEnv.push ρ v)
     rw [SemEnv.liftEnv_one_zero_push] at hw'
     refine ⟨w, by rw [lift, hw', hw], hjw, fun hp ↦ hpw ?_⟩
-    exact (KIsProp.weaken hE hK hS hL hW hΓ hΓA hB'D hD').mpr hp
+    exact (KIsProp.weaken_obs hE hK hS hL hW hΓ hΓA hB'D hD'.toObs).mpr hp
 
 /-- Extending an environment of `Γ` by value lists of a telescope over `Γ`. -/
 theorem envOfC_pushAll {Γ : Ctx} {ρ : Nat → M.Val} (hρ : EnvOfC M E U k1 cv lv Γ ρ) :
@@ -1069,8 +999,8 @@ theorem envOfC_pushAll {Γ : Ctx} {ρ : Nat → M.Val} (hρ : EnvOfC M E U k1 cv
   | A :: Δ, v :: vs, hΔ, ⟨hvs, W, hW, hv, hpW⟩ => by
     cases hΔ with
     | cons hΔ' hA =>
-      obtain ⟨D, ℓ, hAD, hDℓ, hℓ⟩ := hA
-      exact envOfC_push hE hK hJ lv hΔ' (envOfC_pushAll hρ hΔ' hvs) hAD hDℓ hℓ hW hv hpW
+      obtain ⟨D, ℓ, hAD, hDℓ⟩ := hA
+      exact envOfC_push hE hK hJ lv hΔ' (envOfC_pushAll hρ hΔ' hvs) hAD hDℓ hW hv hpW
 
 /-- A variable of a context denotes its entry in an environment of the context. -/
 theorem interp_bvar_of_envOfC {Γ : Ctx} {ρ : Nat → M.Val} (hΓ : KWfCtx E E.rules U k1 Γ)
@@ -1143,9 +1073,9 @@ theorem interp_bvarApp_of_type {Γ : Ctx} {ρ : Nat → M.Val} (hΓ : KWfCtx E E
     M.interp E E.rules U k1 cv lv Γ (mkApp (bvar j) args) ρ = appList M (ρ j) vals := by
   have hS : E.rules.Stable := Env.rules_stable E
   have hL : E.rules.LevelCompat := Env.rules_levelCompat E
-  obtain ⟨D, ℓ, hinf, hDℓ, hℓ⟩ := hT
+  obtain ⟨D, ℓ, hinf, hDℓ⟩ := hT
   exact interp_bvarApp hE hK hJ lv hΓ hρ hj hinf
-    (KIsProof.not_of_type hE hK hS hL hJ hΓ ⟨D, ℓ, hinf, hDℓ, hℓ⟩) hvals
+    (KIsProof.not_of_type hE hK hS hL hJ hΓ ⟨D, ℓ, hinf, hDℓ⟩) hvals
 
 end EnvOfC
 
@@ -1167,8 +1097,8 @@ theorem envOf_pushAll (hE : E'.ClosedTypes) (hK : E'.KTyped E'.rules k1)
   | A :: Δ, v :: vs, hΔ, ⟨hvs, W, hW, hv, hpW⟩ => by
     cases hΔ with
     | cons hΔ' hA =>
-      obtain ⟨D, ℓ, hAD, hDℓ, hℓ⟩ := hA
-      exact EM.envOf_push lv hE hK hJ hΔ' (envOf_pushAll hE hK hJ EM lv hρ hΔ' hvs) hAD hDℓ hℓ
+      obtain ⟨D, ℓ, hAD, hDℓ⟩ := hA
+      exact EM.envOf_push lv hE hK hJ hΔ' (envOf_pushAll hE hK hJ EM lv hρ hΔ' hvs) hAD hDℓ
         hW hv hpW
 
 /-- A variable of a context denotes its entry in an environment of the context. -/
@@ -1225,27 +1155,45 @@ variable [M.Unbounded] (hW : E.WF) (h₀ : E'.AnnotatedBy E) (hK : E'.KTyped E'.
   (lv : Nat → Nat)
 include hW h₀ hK hKB hI
 
-/-- A type has, at every environment of its context, a defined value in its universe, a
-proposition where the type is one. -/
+/-- A type has, at every environment of its context, a defined value in the universe of its
+level, a proposition where the type is one. A type of a class system is a type of `Sort 1`. -/
 theorem type_val {Γ : Ctx} {A D : Term} {ℓ : Level} (hΓ : KWfCtx E' E'.rules U k1 Γ)
-    (hA : Inf E' E'.rules U k1 Γ A D) (hD : E'.rules.DefEq D (sort ℓ)) (hℓ : ℓ.WF U)
+    (hA : Inf E' E'.rules U k1 Γ A D) (hD : E'.TypeSort E'.rules U k1 D ℓ)
     {ρ : Nat → M.Val} (hρ : EM.EnvOf lv Γ ρ) :
     ∃ W, M.interp E' E'.rules U k1 EM.cv lv Γ A ρ = some W ∧
       W ∈ M.El (M.sortVal (ℓ.eval lv)) ∧ (KIsProp E' E'.rules U k1 lv Γ A → M.IsProp W) := by
   have hE : E'.ClosedTypes := h₀.wf.closedTypes
   have hS : E'.rules.Stable := Env.rules_stable E'
   have hL : E'.rules.LevelCompat := Env.rules_levelCompat E'
+  have hJ : SortJoin E' E'.rules U k1 := SortJoin.env hW h₀ hK hKB hI
   obtain ⟨⟨v, W', hv, hW', hvW'⟩, -⟩ := Bidir.sValid hW h₀ hK hKB hI EM lv hA hΓ ρ hρ
-  obtain ⟨D₂, ℓ₂, hD₂, -, -⟩ := Inf.valid hE hK hS hL hΓ hA
-  have hWs : W' = M.sortVal (ℓ.eval lv) :=
-    SModel.interp_join_env hW h₀ hK hKB hI
-      (fun hΓ hr ht hw ↦ SEnvModel.rules_sound hW h₀ hK hKB hI EM hΓ hr ht hw) hΓ
-      (Inf.chk_self hD₂ (Inf.valid hE hK hS hL hΓ hD₂))
-      (Inf.chk_self (.sort hℓ) (Inf.valid hE hK hS hL hΓ (.sort hℓ))) hD hW' rfl
-  rw [hWs] at hvW'
-  refine ⟨v, hv, hvW', fun hp ↦ ?_⟩
-  rw [(KIsProp.iff_inf hE hK hS hL hΓ hA hD).mp hp] at hvW'
-  exact M.isProp_of_mem_sort_zero v hvW'
+  obtain ⟨D₂, ℓ₂, hD₂, -⟩ := Inf.valid hE hK hS hL hΓ hA
+  have hvs : v ∈ M.El (M.sortVal (ℓ.eval lv)) := by
+    rcases hD with ⟨hD, hℓ⟩ | ⟨-, rfl, cls, hc, hD⟩
+    · have hWs : W' = M.sortVal (ℓ.eval lv) :=
+        SModel.interp_join_env hW h₀ hK hKB hI
+          (fun hΓ hr ht hw ↦ SEnvModel.rules_sound hW h₀ hK hKB hI EM hΓ hr ht hw) hΓ
+          (Inf.chk_self hD₂ (Inf.valid hE hK hS hL hΓ hD₂))
+          (Inf.chk_self (.sort hℓ) (Inf.valid hE hK hS hL hΓ (.sort hℓ))) hD hW' rfl
+      rw [hWs] at hvW'
+      exact hvW'
+    · have hcls : Inf E' E'.rules U k1 Γ (const cls []) (sort (.succ (.succ .zero))) :=
+        .const hc.type? rfl (by simp)
+      have hcv : M.interp E' E'.rules U k1 EM.cv lv Γ (const cls []) ρ =
+          some (EM.cv cls (ModelStructure.levelsVal lv [])) := by
+        simp only [SModel.interp]
+        exact SModel.ifProof_neg
+          (KIsProof.not_of_type hE hK hS hL hJ hΓ (KType.const_cls hc))
+      have hWs : W' = EM.cv cls (ModelStructure.levelsVal lv []) :=
+        SModel.interp_join_env hW h₀ hK hKB hI
+          (fun hΓ hr ht hw ↦ SEnvModel.rules_sound hW h₀ hK hKB hI EM hΓ hr ht hw) hΓ
+          (Inf.chk_self hD₂ (Inf.valid hE hK hS hL hΓ hD₂))
+          (Inf.chk_self hcls (Inf.valid hE hK hS hL hΓ hcls)) hD hW' hcv
+      rw [hWs] at hvW'
+      exact EM.kg_cls_sub_set hc _ hvW'
+  refine ⟨v, hv, hvs, fun hp ↦ ?_⟩
+  rw [(KIsProp.iff_inf_obs hE hK hS hL hΓ hA hD.toObs).mp hp] at hvs
+  exact M.isProp_of_mem_sort_zero v hvs
 
 /-- The entries of a well-formed telescope over `Γ` are defined at the value lists of the
 entries outside them, at every environment of `Γ`. -/
@@ -1256,11 +1204,11 @@ theorem teleDefined {Γ : Ctx} {ρ : Nat → M.Val} (hρ : EM.EnvOf lv Γ ρ) :
   | A :: Δ, hΔ => by
     cases hΔ with
     | cons hΔ' hA =>
-      obtain ⟨D, ℓ, hAD, hDℓ, hℓ⟩ := hA
+      obtain ⟨D, ℓ, hAD, hDℓ⟩ := hA
       refine ⟨teleDefined hρ hΔ', fun vs hvs ↦ ?_⟩
       have hρ' := envOf_pushAll h₀.wf.closedTypes hK (SortJoin.env hW h₀ hK hKB hI) EM lv hρ hΔ'
         hvs
-      obtain ⟨W, hW', -, hp⟩ := type_val hW h₀ hK hKB hI EM lv hΔ' hAD hDℓ hℓ hρ'
+      obtain ⟨W, hW', -, hp⟩ := type_val hW h₀ hK hKB hI EM lv hΔ' hAD hDℓ hρ'
       exact ⟨W, hW', hp⟩
 
 end Valid

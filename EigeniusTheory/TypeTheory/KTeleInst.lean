@@ -327,10 +327,21 @@ theorem RuleSet.DefEq.instRevAt {S : RuleSet} {t t' : Term} (h : S.DefEq t t') :
 theorem KType.instRevTele (hE : E.ClosedTypes) {Θ es : List Term} {Δ Γ : Ctx} {B : Term}
     (hes : KArgsInf E S U k1 Γ Θ es) (h : KType E S U k1 (Δ ++ Θ ++ Γ) B) :
     KType E S U k1 (instRevTele es 0 Δ ++ Γ) (instRevAt B es Δ.length) := by
-  obtain ⟨D, ℓ, hD, hDℓ, hℓ⟩ := h
-  refine ⟨_, ℓ, hD.instRevTele hE hes, ?_, hℓ⟩
-  have := hDℓ.instRevAt es Δ.length
-  rwa [instRevAt_sort] at this
+  obtain ⟨D, ℓ, hD, hDℓ⟩ := h
+  refine ⟨_, ℓ, hD.instRevTele hE hes, ?_⟩
+  rcases hDℓ with ⟨hDs, hℓ⟩ | ⟨hk, rfl, cls, hc, hDc⟩
+  · refine Or.inl ⟨?_, hℓ⟩
+    have := hDs.instRevAt es Δ.length
+    rwa [instRevAt_sort] at this
+  · refine Or.inr ⟨hk, rfl, cls, hc, ?_⟩
+    have := hDc.instRevAt es Δ.length
+    have hconst : ∀ (as : List Term) (k : Nat),
+        instRevAt (Term.const cls []) as k = Term.const cls [] := by
+      intro as
+      induction as with
+      | nil => intro _; rfl
+      | cons a as ih => intro k; rw [instRevAt_cons]; simpa [Term.inst] using ih k
+    rwa [hconst] at this
 
 /-- A well-formed context above a telescope stays well formed after instantiating the
 telescope. -/
@@ -368,10 +379,10 @@ theorem Chk.lams : ∀ {Θ : List Term} {Γ : Ctx} {t T : Term}, KWfCtx E S U k1
     cases hΓ with
     | cons hΘΓ hA =>
       refine Chk.lams (Θ := Θ) hΘΓ (hA.pi hT) ?_
-      obtain ⟨D, ℓ₀, hD, hDℓ, hℓ₀⟩ := hA.pi hT
+      obtain ⟨D, ℓ₀, hD, hDℓ⟩ := hA.pi hT
       obtain ⟨ℓ, hpi⟩ := (hA.pi hT).pi_sort
-      obtain ⟨C', ℓ', hA', hC', hℓ'⟩ := hA
-      exact .chkLam hD hDℓ hℓ₀ (RuleSet.DefEq.refl _) hpi hA' hC' hℓ' (RuleSet.DefEq.refl _) h
+      obtain ⟨C', ℓ', hA', hC'⟩ := hA
+      exact .chkLam hD hDℓ (RuleSet.DefEq.refl _) hpi hA' hC' (RuleSet.DefEq.refl _) h
 
 /-! ### The annotated arguments are typed -/
 

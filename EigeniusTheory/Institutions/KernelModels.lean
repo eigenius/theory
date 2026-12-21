@@ -135,7 +135,7 @@ theorem KSen.interp_cons {E : KSign} (hKC : E.1.KChecked) (cv : Name → (Nat �
     h₀.wf.typedDecls h₀.ktyped hS hL (h₀.transport E.2 φ.2)
   have hχK : KType E.1 E.1.rules 0 true [] χ' :=
     Chk.ktype_of_sort hS hL hχ' (RuleSet.DefEq.of_erase_eq hBe) trivial
-  obtain ⟨D, -, hD, -, -⟩ := Chk.ktype_of_sort hS hL hφ' (RuleSet.DefEq.of_erase_eq hAe) trivial
+  obtain ⟨D, -, hD, -⟩ := Chk.ktype_of_sort hS hL hφ' (RuleSet.DefEq.of_erase_eq hAe) trivial
   have hcl : φ'.Closed := (HasType.closedN hE (Chk.sound hE hS hL (KSign.WfCtx.axCtx []) hφ')).1
   calc (𝕄).interp E.1 E.1.rules 0 true cv lv [χ.1] φ.1 ρ
       = (𝕄).interp E.1 E.1.rules 0 true cv lv [χ'] φ' ρ :=

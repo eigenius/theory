@@ -13,8 +13,10 @@ family, its constructors, and its recursor together, and the class systems of kn
 (Chapter 5), which bind `Entity`, the classes, the resources, and the formers of joins and
 singletons with their eliminators, and carry no rules. Rules `Class-Ent` and `Class-Sub` read a
 class system in force (`Env.KGClass`, `Env.KGAnc`), the rules of joins and singletons its formers
-(`Env.KGJoin`, `Env.KGSing`), and Rules `Join-L` and `Sing-Sub` its constants as the heads of data
-types (`Env.KGConst`). The first declaration binding a name is the one in force; well-formedness
+(`Env.KGJoin`, `Env.KGSing`), and Rules `Sing-Sub` and `Join-L` the types they lead into: graph
+types, headed by its constants or record types (`Env.IsGraphType`), and among them graph data
+(`Env.IsData`, `Env.IsJoinTarget`). The
+first declaration binding a name is the one in force; well-formedness
 requires the names to be distinct. The transparent definitions supply the `δ`-rule
 `c.{ℓ̄} → t[ℓ̄/ū]`, and the inductive declarations in force supply their `ι`-rules, together the
 rule set `Env.rules` of the environment. The `δ`-redexes carry no arguments, and the `ι`-rules are
@@ -401,13 +403,13 @@ def type? (E : Env) (c : Name) : Option (Nat × Term) :=
 /-- `C` is a class of the class system in force, whose type of resources `e` is not a class,
 neither of them with rules in `S` (Rule `Class-Ent`). -/
 def KGClass (E : Env) (S : RuleSet) (C e : Name) : Prop :=
-  ∃ k, E.find? C = some (.kg k) ∧ E.find? e = some (.kg k) ∧ C ∈ k.classes ∧ e = k.entity ∧
+  ∃ k, E.find? C = some (.kg k) ∧ E.find? e = some (.kg k) ∧ k.WF ∧ C ∈ k.classes ∧ e = k.entity ∧
     e ∉ k.classes ∧ S.arity C = none ∧ S.arity e = none
 
 /-- `C ⊑* D` for classes of the class system in force, neither of them with rules in `S` (Rule
 `Class-Sub`). -/
 def KGAnc (E : Env) (S : RuleSet) (C D : Name) : Prop :=
-  ∃ k, E.find? C = some (.kg k) ∧ E.find? D = some (.kg k) ∧ C ∈ k.classes ∧ D ∈ k.classes ∧
+  ∃ k, E.find? C = some (.kg k) ∧ E.find? D = some (.kg k) ∧ k.WF ∧ C ∈ k.classes ∧ D ∈ k.classes ∧
     Relation.ReflTransGen k.anc C D ∧ S.arity C = none ∧ S.arity D = none
 
 /-- The class systems in force in `E` are in force in `E'`, and their constants have no rules
@@ -422,48 +424,48 @@ theorem KGLe.trans {E E' E'' : Env} {S' S'' : RuleSet} (h : E.KGLe E' S')
 
 theorem KGClass.mono {E E' : Env} {S S' : RuleSet} (h : E.KGLe E' S') {C e : Name}
     (hc : E.KGClass S C e) : E'.KGClass S' C e :=
-  let ⟨k, h₁, h₂, h₃, h₄, h₅, _, _⟩ := hc
-  ⟨k, (h _ _ h₁).1, (h _ _ h₂).1, h₃, h₄, h₅, (h _ _ h₁).2, (h _ _ h₂).2⟩
+  let ⟨k, h₁, h₂, hk, h₃, h₄, h₅, _, _⟩ := hc
+  ⟨k, (h _ _ h₁).1, (h _ _ h₂).1, hk, h₃, h₄, h₅, (h _ _ h₁).2, (h _ _ h₂).2⟩
 
 theorem KGClass.arity_class {E : Env} {S : RuleSet} {C e : Name} (h : E.KGClass S C e) :
     S.arity C = none :=
-  h.choose_spec.2.2.2.2.2.1
+  h.choose_spec.2.2.2.2.2.2.1
 
 theorem KGClass.arity_entity {E : Env} {S : RuleSet} {C e : Name} (h : E.KGClass S C e) :
     S.arity e = none :=
-  h.choose_spec.2.2.2.2.2.2
+  h.choose_spec.2.2.2.2.2.2.2
 
 theorem KGAnc.arity_left {E : Env} {S : RuleSet} {C D : Name} (h : E.KGAnc S C D) :
     S.arity C = none :=
-  h.choose_spec.2.2.2.2.2.1
+  h.choose_spec.2.2.2.2.2.2.1
 
 theorem KGAnc.arity_right {E : Env} {S : RuleSet} {C D : Name} (h : E.KGAnc S C D) :
     S.arity D = none :=
-  h.choose_spec.2.2.2.2.2.2
+  h.choose_spec.2.2.2.2.2.2.2
 
 /-- `⊑*` is transitive. -/
 theorem KGAnc.trans {E : Env} {S : RuleSet} {C D D' : Name} (h : E.KGAnc S C D)
     (h' : E.KGAnc S D D') : E.KGAnc S C D' := by
-  obtain ⟨k, h₁, h₂, h₃, -, h₅, h₆, -⟩ := h
-  obtain ⟨k', h₂', h₃', -, h₄', h₅', -, h₇'⟩ := h'
+  obtain ⟨k, h₁, h₂, hk, h₃, -, h₅, h₆, -⟩ := h
+  obtain ⟨k', h₂', h₃', -, -, h₄', h₅', -, h₇'⟩ := h'
   rw [h₂] at h₂'
   cases h₂'
-  exact ⟨k, h₁, h₃', h₃, h₄', h₅.trans h₅', h₆, h₇'⟩
+  exact ⟨k, h₁, h₃', hk, h₃, h₄', h₅.trans h₅', h₆, h₇'⟩
 
 /-- A class below a class of a class system lies below its `Entity`. -/
 theorem KGAnc.class_left {E : Env} {S : RuleSet} {C D e : Name} (h : E.KGAnc S C D)
     (h' : E.KGClass S D e) : E.KGClass S C e := by
-  obtain ⟨k, h₁, h₂, h₃, -, -, h₆, -⟩ := h
-  obtain ⟨k', h₂', h₃', -, h₄', h₅', -, h₇'⟩ := h'
+  obtain ⟨k, h₁, h₂, hk, h₃, -, -, h₆, -⟩ := h
+  obtain ⟨k', h₂', h₃', -, -, h₄', h₅', -, h₇'⟩ := h'
   rw [h₂] at h₂'
   cases h₂'
-  exact ⟨k, h₁, h₃', h₃, h₄', h₅', h₆, h₇'⟩
+  exact ⟨k, h₁, h₃', hk, h₃, h₄', h₅', h₆, h₇'⟩
 
 /-- `Entity` is not a class. -/
 theorem KGClass.not_class_entity {E : Env} {S S' : RuleSet} {C e D : Name}
     (h : E.KGClass S C e) (h' : E.KGClass S' e D) : False := by
-  obtain ⟨k, -, h₂, -, rfl, h₅, -⟩ := h
-  obtain ⟨k', h₁', -, h₃', -⟩ := h'
+  obtain ⟨k, -, h₂, -, -, rfl, h₅, -⟩ := h
+  obtain ⟨k', h₁', -, -, h₃', -⟩ := h'
   rw [h₂] at h₁'
   cases h₁'
   exact h₅ h₃'
@@ -471,35 +473,35 @@ theorem KGClass.not_class_entity {E : Env} {S S' : RuleSet} {C e D : Name}
 /-- `Entity` is not a class. -/
 theorem KGClass.not_anc_entity {E : Env} {S S' : RuleSet} {C e D : Name}
     (h : E.KGClass S C e) (h' : E.KGAnc S' e D) : False := by
-  obtain ⟨k, -, h₂, -, rfl, h₅, -⟩ := h
-  obtain ⟨k', h₁', -, h₃', -⟩ := h'
+  obtain ⟨k, -, h₂, -, -, rfl, h₅, -⟩ := h
+  obtain ⟨k', h₁', -, -, h₃', -⟩ := h'
   rw [h₂] at h₁'
   cases h₁'
   exact h₅ h₃'
 
 theorem KGAnc.mono {E E' : Env} {S S' : RuleSet} (h : E.KGLe E' S') {C D : Name}
     (hc : E.KGAnc S C D) : E'.KGAnc S' C D :=
-  let ⟨k, h₁, h₂, h₃, h₄, h₅, _, _⟩ := hc
-  ⟨k, (h _ _ h₁).1, (h _ _ h₂).1, h₃, h₄, h₅, (h _ _ h₁).2, (h _ _ h₂).2⟩
+  let ⟨k, h₁, h₂, hk, h₃, h₄, h₅, _, _⟩ := hc
+  ⟨k, (h _ _ h₁).1, (h _ _ h₂).1, hk, h₃, h₄, h₅, (h _ _ h₁).2, (h _ _ h₂).2⟩
 
 theorem KGClass.type?_class {E : Env} {S : RuleSet} {C e : Name} (h : E.KGClass S C e) :
     E.type? C = some (0, sort (.succ .zero)) := by
-  obtain ⟨k, h₁, -, h₃, -⟩ := h
+  obtain ⟨k, h₁, -, -, h₃, -⟩ := h
   simp [type?, h₁, Decl.typeOf?, h₃]
 
 theorem KGClass.type?_entity {E : Env} {S : RuleSet} {C e : Name} (h : E.KGClass S C e) :
     E.type? e = some (0, sort (.succ .zero)) := by
-  obtain ⟨k, -, h₂, -, rfl, -⟩ := h
+  obtain ⟨k, -, h₂, -, -, rfl, -⟩ := h
   simp [type?, h₂, Decl.typeOf?]
 
 theorem KGAnc.type?_left {E : Env} {S : RuleSet} {C D : Name} (h : E.KGAnc S C D) :
     E.type? C = some (0, sort (.succ .zero)) := by
-  obtain ⟨k, h₁, -, h₃, -⟩ := h
+  obtain ⟨k, h₁, -, -, h₃, -⟩ := h
   simp [type?, h₁, Decl.typeOf?, h₃]
 
 theorem KGAnc.type?_right {E : Env} {S : RuleSet} {C D : Name} (h : E.KGAnc S C D) :
     E.type? D = some (0, sort (.succ .zero)) := by
-  obtain ⟨k, -, h₂, -, h₄, -⟩ := h
+  obtain ⟨k, -, h₂, -, -, h₄, -⟩ := h
   simp [type?, h₂, Decl.typeOf?, h₄]
 
 /-- `j` is the join of a class system in force, with no rules in `S` (Rules `Join-I` and
@@ -512,10 +514,17 @@ and `Sing-Sub`). -/
 def KGSing (E : Env) (S : RuleSet) (s : Name) : Prop :=
   ∃ k, E.find? s = some (.kg k) ∧ k.WF ∧ s = k.sing ∧ S.arity s = none
 
-/-- `c` is a constant of a class system in force, with no rules in `S`: the head of a graph type
-of the knowledge graph, the types that Rules `Join-L` and `Sing-Sub` lead into. -/
+/-- `c` is a graph-type constant of a class system in force (excluding `Class`), with no rules
+in `S`: the head of a graph type of the knowledge graph, the types that Rule `Sing-Sub` leads
+into. -/
 def KGConst (E : Env) (S : RuleSet) (c : Name) : Prop :=
-  ∃ k, E.find? c = some (.kg k) ∧ S.arity c = none
+  ∃ k, E.find? c = some (.kg k) ∧ c ≠ k.cls ∧ S.arity c = none
+
+/-- `c` is a graph-type constant of a class system in force other than `Class` and the singleton
+former, with no rules in `S`: the head of graph data that is neither a record type nor a
+singleton (a class, `Entity`, a join, a refinement; `IsData`). -/
+def KGData (E : Env) (S : RuleSet) (c : Name) : Prop :=
+  ∃ k, E.find? c = some (.kg k) ∧ c ≠ k.cls ∧ c ≠ k.sing ∧ S.arity c = none
 
 /-- `cls` is the type `Class` of a class system in force, with no rules in `S`
 (`def:kg-class-type`). -/
@@ -553,6 +562,35 @@ inductive IsGraphType (E : Env) (S : RuleSet) (B : Term) : Prop
   | recTy {R : Term} {w : Level} :
       S.DefEq B R → R.IsRecTy w → IsGraphType E S B
 
+/-- Graph data, as a syntactic form: `Entity` or a class, a join, a refinement, a singleton over
+graph data, or a record type whose field types are graph data. No field read off a term of such
+a type, at any depth, is a proof. -/
+inductive IsData (E : Env) (S : RuleSet) : Term → Prop
+  /-- `Entity` or a class: a constant of a class system declared at `Set`. -/
+  | set {c : Name} : E.KGData S c → E.type? c = some (0, Term.sort (.succ .zero)) →
+      IsData E S (Term.const c [])
+  /-- A join, of any two types. -/
+  | join {j : Name} {l : Level} {T₁ T₂ : Term} : E.KGJoin S j →
+      IsData E S (Term.mkJoin j l T₁ T₂)
+  /-- A refinement, of any type by any class. -/
+  | ref {r : Name} {l : Level} {A C : Term} : E.KGRef S r → IsData E S (Term.mkRef r l A C)
+  /-- A singleton over graph data. -/
+  | sing {s : Name} {l : Level} {T b : Term} : E.KGSing S s → IsData E S T →
+      IsData E S (Term.mkSing s l T b)
+  /-- The empty record type. -/
+  | recEmpty (w : Level) : IsData E S (Term.recEmpty w)
+  /-- A field of graph data in front of a record type of graph data. -/
+  | recCons {l : Name} {A R : Term} {w : Level} : IsData E S A → IsData E S R →
+      R.IsRecTy w → l ∉ R.recLabels → IsData E S (Term.recCons l A R)
+
+/-- A join target: a type definitionally equal to graph data (`IsData`), that is, to `Entity`, a
+class, a join, a refinement, a singleton over graph data, or a record type whose field types
+are, hereditarily, graph data. Rule `Join-L` leads into these. They are graph types, closed
+upward under subsumption. A record type with a field that is not graph data (a `Π`-type, a
+proposition, a universe, a neutral type) is a graph type and not a join target. -/
+inductive IsJoinTarget (E : Env) (S : RuleSet) (B : Term) : Prop
+  | mk {D : Term} : S.DefEq B D → E.IsData S D → IsJoinTarget E S B
+
 /-- `D` is a universe at level `ℓ` well formed in scope `U`, or (in `K₁`) the class universe
 `Class` at level `1` (`Set`, `def:kg-class-type`). -/
 def TypeSort (E : Env) (S : RuleSet) (U : Nat) (k1 : Bool) (D : Term) (ℓ : Level) : Prop :=
@@ -572,8 +610,12 @@ theorem KGSing.mono (h : E.KGLe E' S') {s : Name} (hs : E.KGSing S s) : E'.KGSin
   ⟨k, (h _ _ h₁).1, h₂, h₃, (h _ _ h₁).2⟩
 
 theorem KGConst.mono (h : E.KGLe E' S') {c : Name} (hc : E.KGConst S c) : E'.KGConst S' c :=
-  let ⟨k, h₁, _⟩ := hc
-  ⟨k, (h _ _ h₁).1, (h _ _ h₁).2⟩
+  let ⟨k, h₁, hne, _⟩ := hc
+  ⟨k, (h _ _ h₁).1, hne, (h _ _ h₁).2⟩
+
+theorem KGData.mono (h : E.KGLe E' S') {c : Name} (hc : E.KGData S c) : E'.KGData S' c :=
+  let ⟨k, h₁, hne, hns, _⟩ := hc
+  ⟨k, (h _ _ h₁).1, hne, hns, (h _ _ h₁).2⟩
 
 theorem KGCls.mono (h : E.KGLe E' S') {cls : Name} (hc : E.KGCls S cls) : E'.KGCls S' cls :=
   let ⟨k, h₁, h₂, h₃, _⟩ := hc
@@ -605,7 +647,15 @@ theorem KGSing.arity {s : Name} (h : E.KGSing S s) : S.arity s = none :=
   h.choose_spec.2.2.2
 
 theorem KGConst.arity {c : Name} (h : E.KGConst S c) : S.arity c = none :=
-  h.choose_spec.2
+  h.choose_spec.2.2
+
+theorem KGConst.ne_cls {c cls : Name} (hc : E.KGConst S c) (hcls : E.KGCls S' cls) : c ≠ cls := by
+  rintro rfl
+  obtain ⟨k, h₁, hne, -⟩ := hc
+  obtain ⟨k', h₂, -, h₃, -⟩ := hcls
+  rw [h₁] at h₂
+  cases h₂
+  exact hne h₃
 
 theorem KGCls.arity {cls : Name} (h : E.KGCls S cls) : S.arity cls = none :=
   h.choose_spec.2.2.2
@@ -613,21 +663,17 @@ theorem KGCls.arity {cls : Name} (h : E.KGCls S cls) : S.arity cls = none :=
 theorem KGRef.arity {r : Name} (h : E.KGRef S r) : S.arity r = none :=
   h.choose_spec.2.2.2
 
-theorem KGCls.kgConst {cls : Name} (h : E.KGCls S cls) : E.KGConst S cls :=
-  let ⟨k, h₁, _, _, h₄⟩ := h
-  ⟨k, h₁, h₄⟩
-
 theorem KGRef.kgConst {r : Name} (h : E.KGRef S r) : E.KGConst S r :=
-  let ⟨k, h₁, _, _, h₄⟩ := h
-  ⟨k, h₁, h₄⟩
+  let ⟨k, h₁, hk, hr, h₄⟩ := h
+  ⟨k, h₁, hr ▸ hk.distinct.cls_ref.symm, h₄⟩
 
 theorem KGClassEnt.kgCls {cls e : Name} (h : E.KGClassEnt S cls e) : E.KGCls S cls :=
   let ⟨k, h₁, _, h₃, h₄, _, h₆, _⟩ := h
   ⟨k, h₁, h₃, h₄, h₆⟩
 
 theorem KGClassEnt.kgConst_entity {cls e : Name} (h : E.KGClassEnt S cls e) : E.KGConst S e :=
-  let ⟨k, _, h₂, _, _, _, _, h₇⟩ := h
-  ⟨k, h₂, h₇⟩
+  let ⟨k, _, h₂, hk, _, he, _, h₇⟩ := h
+  ⟨k, h₂, he ▸ hk.distinct.entity_cls, h₇⟩
 
 theorem KGClassEnt.arity_cls {cls e : Name} (h : E.KGClassEnt S cls e) : S.arity cls = none :=
   h.choose_spec.2.2.2.2.2.1
@@ -643,7 +689,7 @@ theorem KGClassEnt.type?_entity {cls e : Name} (h : E.KGClassEnt S cls e) :
 theorem KGClassEnt.not_class_entity {cls e D : Name}
     (h : E.KGClassEnt S cls e) (h' : E.KGClass S' e D) : False := by
   obtain ⟨k, -, h₂, hk, -, rfl, -⟩ := h
-  obtain ⟨k', h₁', -, h₃', -⟩ := h'
+  obtain ⟨k', h₁', -, -, h₃', -⟩ := h'
   rw [h₂] at h₁'
   cases h₁'
   exact hk.entity_not_class h₃'
@@ -651,7 +697,7 @@ theorem KGClassEnt.not_class_entity {cls e D : Name}
 theorem KGClassEnt.not_anc_entity {cls e D : Name}
     (h : E.KGClassEnt S cls e) (h' : E.KGAnc S' e D) : False := by
   obtain ⟨k, -, h₂, hk, -, rfl, -⟩ := h
-  obtain ⟨k', h₁', -, h₃', -⟩ := h'
+  obtain ⟨k', h₁', -, -, h₃', -⟩ := h'
   rw [h₂] at h₁'
   cases h₁'
   exact hk.entity_not_class h₃'
@@ -702,28 +748,28 @@ theorem KGSing.ne_ref {s r : Name} (hs : E.KGSing S s) (hr : E.KGRef S' r) : s �
   exact hk.distinct.sing_ref h₃'
 
 theorem KGJoin.kgConst {j : Name} (h : E.KGJoin S j) : E.KGConst S j :=
-  let ⟨k, h₁, _, _, h₄⟩ := h
-  ⟨k, h₁, h₄⟩
+  let ⟨k, h₁, hk, hj, h₄⟩ := h
+  ⟨k, h₁, hj ▸ hk.distinct.cls_join.symm, h₄⟩
 
 theorem KGSing.kgConst {s : Name} (h : E.KGSing S s) : E.KGConst S s :=
-  let ⟨k, h₁, _, _, h₄⟩ := h
-  ⟨k, h₁, h₄⟩
+  let ⟨k, h₁, hk, hs, h₄⟩ := h
+  ⟨k, h₁, hs ▸ hk.distinct.cls_sing.symm, h₄⟩
 
 theorem KGClass.kgConst_class {C e : Name} (h : E.KGClass S C e) : E.KGConst S C :=
-  let ⟨k, h₁, _, _, _, _, h₆, _⟩ := h
-  ⟨k, h₁, h₆⟩
+  let ⟨k, h₁, _, hk, hC, _, _, h₆, _⟩ := h
+  ⟨k, h₁, fun he ↦ hk.distinct.cls_class (he ▸ hC), h₆⟩
 
 theorem KGClass.kgConst_entity {C e : Name} (h : E.KGClass S C e) : E.KGConst S e :=
-  let ⟨k, _, h₂, _, _, _, _, h₇⟩ := h
-  ⟨k, h₂, h₇⟩
+  let ⟨k, _, h₂, hk, _, he, _, _, h₇⟩ := h
+  ⟨k, h₂, he ▸ hk.distinct.entity_cls, h₇⟩
 
 theorem KGAnc.kgConst_left {C D : Name} (h : E.KGAnc S C D) : E.KGConst S C :=
-  let ⟨k, h₁, _, _, _, _, h₆, _⟩ := h
-  ⟨k, h₁, h₆⟩
+  let ⟨k, h₁, _, hk, hC, _, _, h₆, _⟩ := h
+  ⟨k, h₁, fun he ↦ hk.distinct.cls_class (he ▸ hC), h₆⟩
 
 theorem KGAnc.kgConst_right {C D : Name} (h : E.KGAnc S C D) : E.KGConst S D :=
-  let ⟨k, _, h₂, _, _, _, _, h₇⟩ := h
-  ⟨k, h₂, h₇⟩
+  let ⟨k, _, h₂, hk, _, hD, _, _, h₇⟩ := h
+  ⟨k, h₂, fun he ↦ hk.distinct.cls_class (he ▸ hD), h₇⟩
 
 /-- The join of a class system is not a singleton former. -/
 theorem KGJoin.ne_sing {j s : Name} (hj : E.KGJoin S j) (hs : E.KGSing S' s) : j ≠ s := by
@@ -745,6 +791,53 @@ theorem KGSing.type? {s : Name} (h : E.KGSing S s) : E.type? s = some (1, KGDecl
   have hd := hk.distinct
   simp [Env.type?, h₁, Decl.typeOf?, hd.entity_sing.symm, hd.sing_class, hd.cls_sing.symm,
     hd.sing_res, hd.join_sing.symm]
+
+theorem KGData.arity {c : Name} (h : E.KGData S c) : S.arity c = none :=
+  h.choose_spec.2.2.2
+
+theorem KGData.kgConst {c : Name} (h : E.KGData S c) : E.KGConst S c :=
+  let ⟨k, h₁, hne, _, h₄⟩ := h
+  ⟨k, h₁, hne, h₄⟩
+
+/-- A constant that Rule `Join-L` leads into is not a singleton former. -/
+theorem KGData.ne_sing {c s : Name} (hc : E.KGData S c) (hs : E.KGSing S' s) : c ≠ s := by
+  rintro rfl
+  obtain ⟨k, h₁, -, hns, -⟩ := hc
+  obtain ⟨k', h₁', -, h₃', -⟩ := hs
+  rw [h₁] at h₁'
+  cases h₁'
+  exact hns h₃'
+
+theorem KGJoin.kgData {j : Name} (h : E.KGJoin S j) : E.KGData S j :=
+  let ⟨k, h₁, hk, hj, h₄⟩ := h
+  ⟨k, h₁, hj ▸ hk.distinct.cls_join.symm, hj ▸ hk.distinct.join_sing, h₄⟩
+
+theorem KGRef.kgData {r : Name} (h : E.KGRef S r) : E.KGData S r :=
+  let ⟨k, h₁, hk, hr, h₄⟩ := h
+  ⟨k, h₁, hr ▸ hk.distinct.cls_ref.symm, hr ▸ hk.distinct.sing_ref.symm, h₄⟩
+
+theorem KGClass.kgData_class {C e : Name} (h : E.KGClass S C e) : E.KGData S C :=
+  let ⟨k, h₁, _, hk, hC, _, _, h₆, _⟩ := h
+  ⟨k, h₁, fun he ↦ hk.distinct.cls_class (he ▸ hC), fun he ↦ hk.distinct.sing_class (he ▸ hC),
+    h₆⟩
+
+theorem KGClass.kgData_entity {C e : Name} (h : E.KGClass S C e) : E.KGData S e :=
+  let ⟨k, _, h₂, hk, _, he, _, _, h₇⟩ := h
+  ⟨k, h₂, he ▸ hk.distinct.entity_cls, he ▸ hk.distinct.entity_sing, h₇⟩
+
+theorem KGAnc.kgData_left {C D : Name} (h : E.KGAnc S C D) : E.KGData S C :=
+  let ⟨k, h₁, _, hk, hC, _, _, h₆, _⟩ := h
+  ⟨k, h₁, fun he ↦ hk.distinct.cls_class (he ▸ hC), fun he ↦ hk.distinct.sing_class (he ▸ hC),
+    h₆⟩
+
+theorem KGAnc.kgData_right {C D : Name} (h : E.KGAnc S C D) : E.KGData S D :=
+  let ⟨k, _, h₂, hk, _, hD, _, _, h₇⟩ := h
+  ⟨k, h₂, fun he ↦ hk.distinct.cls_class (he ▸ hD), fun he ↦ hk.distinct.sing_class (he ▸ hD),
+    h₇⟩
+
+theorem KGClassEnt.kgData_entity {cls e : Name} (h : E.KGClassEnt S cls e) : E.KGData S e :=
+  let ⟨k, _, h₂, hk, _, he, _, h₇⟩ := h
+  ⟨k, h₂, he ▸ hk.distinct.entity_cls, he ▸ hk.distinct.entity_sing, h₇⟩
 
 theorem IsGraphType.defEq_left (hS : S.Stable) (hL : S.LevelCompat) {A B : Term}
     (h : E.IsGraphType S B) (hAB : S.DefEq A B) : E.IsGraphType S A := by
@@ -793,6 +886,183 @@ theorem IsGraphType.ne_pi (hS : S.Stable) (hL : S.LevelCompat) {B A₁ B₁ : Te
   | recTy hB hR =>
     exact RuleSet.DefEq.isRecTy_ne_former (hd := .pi) hR rfl nofun (fun _ ↦ nofun) nofun
       (hB.symm.trans hS hL hp)
+
+theorem IsGraphType.ne_sigma (hS : S.Stable) (hL : S.LevelCompat) {B A₁ B₁ : Term}
+    (h : E.IsGraphType S B) : ¬ S.DefEq B (Term.sigma A₁ B₁) := by
+  intro hp
+  cases h with
+  | kgConst hB hc =>
+    exact RuleSet.DefEq.ne_of_head_ne (hd := .const _) (hd' := .sigma)
+      (Term.head?_mkApp_const ..) rfl nofun (fun _ he ↦ by cases he; exact hc.arity) nofun
+      (hB.symm.trans hS hL hp)
+  | recTy hB hR =>
+    exact RuleSet.DefEq.isRecTy_ne_former (hd := .sigma) hR rfl nofun (fun _ ↦ nofun) nofun
+      (hB.symm.trans hS hL hp)
+
+/-- The declared type of a constant of a class system is kept by an extension that keeps the
+class system. -/
+theorem type?_of_kgLe (h : E.KGLe E' S') {c : Name} {k : KGDecl}
+    (hc : E.find? c = some (.kg k)) : E'.type? c = E.type? c := by
+  simp only [type?, hc, (h _ _ hc).1]
+
+namespace IsData
+
+/-- Graph data is a record type or has the head of a constant of a class system. -/
+theorem isGraphType {D : Term} (h : E.IsData S D) : E.IsGraphType S D := by
+  cases h with
+  | set hc _ => exact .kgConst (as := []) (RuleSet.DefEq.refl _) hc.kgConst
+  | join hj => exact .kgConst (as := [_, _]) (RuleSet.DefEq.refl _) hj.kgConst
+  | ref hr => exact .kgConst (as := [_, _]) (RuleSet.DefEq.refl _) hr.kgConst
+  | sing hs _ => exact .kgConst (as := [_, _]) (RuleSet.DefEq.refl _) hs.kgConst
+  | recEmpty w => exact .recTy (RuleSet.DefEq.refl _) (.empty w)
+  | recCons _ _ hR hl => exact .recTy (RuleSet.DefEq.refl _) (.cons _ _ _ hR hl)
+
+theorem liftN {D : Term} (h : E.IsData S D) : ∀ n k, E.IsData S (D.liftN n k) := by
+  induction h with
+  | set hc ht => intro _ _; exact .set hc ht
+  | join hj => intro _ _; exact .join hj
+  | ref hr => intro _ _; exact .ref hr
+  | sing hs _ ih => intro n k; exact .sing hs (ih n k)
+  | recEmpty w => intro _ _; exact .recEmpty w
+  | recCons _ _ hR hl ihA ihR =>
+    intro n k
+    exact .recCons (ihA n k) (ihR n (k + 1)) (hR.liftN n (k + 1))
+      (by rwa [Term.recLabels_liftN])
+
+theorem inst {D : Term} (h : E.IsData S D) : ∀ a k, E.IsData S (D.inst a k) := by
+  induction h with
+  | set hc ht => intro _ _; exact .set hc ht
+  | join hj => intro _ _; exact .join hj
+  | ref hr => intro _ _; exact .ref hr
+  | sing hs _ ih => intro a k; exact .sing hs (ih a k)
+  | recEmpty w => intro _ _; exact .recEmpty w
+  | recCons _ _ hR hl ihA ihR =>
+    intro a k
+    exact .recCons (ihA a k) (ihR a (k + 1)) (hR.inst a (k + 1))
+      (by rwa [hR.recLabels_inst])
+
+theorem instL {D : Term} (h : E.IsData S D) (ls : List Level) : E.IsData S (D.instL ls) := by
+  induction h with
+  | set hc ht => exact .set hc ht
+  | join hj => exact .join hj
+  | ref hr => exact .ref hr
+  | sing hs _ ih => exact .sing hs ih
+  | recEmpty w => exact .recEmpty _
+  | recCons _ _ hR hl ihA ihR =>
+    exact .recCons ihA ihR (hR.instL ls) (by rwa [Term.recLabels_instL])
+
+theorem rename {D : Term} (h : E.IsData S D) : ∀ ξ, E.IsData S (D.rename ξ) := by
+  induction h with
+  | set hc ht => intro _; exact .set hc ht
+  | join hj => intro _; exact .join hj
+  | ref hr => intro _; exact .ref hr
+  | sing hs _ ih => intro ξ; exact .sing hs (ih ξ)
+  | recEmpty w => intro _; exact .recEmpty w
+  | recCons _ _ hR hl ihA ihR =>
+    intro ξ
+    exact .recCons (ihA ξ) (ihR (Term.upR ξ)) (hR.rename (Term.upR ξ))
+      (by rwa [Term.recLabels_rename])
+
+/-- Graph data of a class system is graph data in an extension that keeps the class system. -/
+theorem mono (h : E.KGLe E' S') {D : Term} (hD : E.IsData S D) : E'.IsData S' D := by
+  induction hD with
+  | set hc ht =>
+    refine .set (hc.mono h) ?_
+    obtain ⟨k, hk, -⟩ := hc
+    rw [type?_of_kgLe h hk]
+    exact ht
+  | join hj => exact .join (hj.mono h)
+  | ref hr => exact .ref (hr.mono h)
+  | sing hs _ ih => exact .sing (hs.mono h) ih
+  | recEmpty w => exact .recEmpty w
+  | recCons _ _ hR hl ihA ihR => exact .recCons ihA ihR hR hl
+
+theorem instList : ∀ (es : List Term) {D : Term}, E.IsData S D → E.IsData S (D.instList es)
+  | [], _, h => h
+  | e :: es, _, h => instList es (h.inst e es.length)
+
+/-- The type of a field of a record type of graph data, at any record, is graph data. -/
+theorem recFieldTypeAux {D : Term} (h : E.IsData S D) :
+    ∀ {r : Term} {l : Name} {es : List Term} {A : Term},
+      Term.recFieldTypeAux r l es D = some A → E.IsData S A := by
+  induction h with
+  | set _ _ => intro r l es A h; simp [Term.recFieldTypeAux] at h
+  | join _ => intro r l es A h; simp [Term.mkJoin, Term.recFieldTypeAux] at h
+  | ref _ => intro r l es A h; simp [Term.mkRef, Term.recFieldTypeAux] at h
+  | sing _ _ _ => intro r l es A h; simp [Term.mkSing, Term.recFieldTypeAux] at h
+  | recEmpty w => intro r l es A h; simp [Term.recFieldTypeAux] at h
+  | recCons hA _ _ _ _ ihR =>
+    intro r l es A h
+    rw [Term.recFieldTypeAux] at h
+    split at h
+    · cases h
+      exact hA.instList es
+    · exact ihR h
+
+/-- The type of a field of a record type of graph data, at any record, is graph data. -/
+theorem recFieldType? {D r A : Term} {l : Name} (h : E.IsData S D)
+    (hf : Term.recFieldType? r l D = some A) : E.IsData S A :=
+  h.recFieldTypeAux hf
+
+end IsData
+
+namespace IsJoinTarget
+
+/-- `Entity` and a class are join targets. -/
+theorem ofSet {B : Term} {c : Name} (hB : S.DefEq B (Term.const c [])) (hc : E.KGData S c)
+    (ht : E.type? c = some (0, Term.sort (.succ .zero))) : E.IsJoinTarget S B :=
+  .mk hB (.set hc ht)
+
+/-- A join is a join target. -/
+theorem ofJoin {B T₁ T₂ : Term} {j : Name} {l : Level} (hB : S.DefEq B (Term.mkJoin j l T₁ T₂))
+    (hj : E.KGJoin S j) : E.IsJoinTarget S B :=
+  .mk hB (.join hj)
+
+/-- A refinement is a join target. -/
+theorem ofRef {B A C : Term} {r : Name} {l : Level} (hB : S.DefEq B (Term.mkRef r l A C))
+    (hr : E.KGRef S r) : E.IsJoinTarget S B :=
+  .mk hB (.ref hr)
+
+/-- A join target is a graph type. -/
+theorem isGraphType {B : Term} (h : E.IsJoinTarget S B) : E.IsGraphType S B := by
+  cases h with
+  | mk hB hD =>
+    cases hD with
+    | set hc _ => exact .kgConst (as := []) hB hc.kgConst
+    | join hj => exact .kgConst (as := [_, _]) hB hj.kgConst
+    | ref hr => exact .kgConst (as := [_, _]) hB hr.kgConst
+    | sing hs _ => exact .kgConst (as := [_, _]) hB hs.kgConst
+    | recEmpty w => exact .recTy hB (.empty w)
+    | recCons _ _ hR hl => exact .recTy hB (.cons _ _ _ hR hl)
+
+theorem defEq_left (hS : S.Stable) (hL : S.LevelCompat) {A B : Term}
+    (h : E.IsJoinTarget S B) (hAB : S.DefEq A B) : E.IsJoinTarget S A := by
+  cases h with
+  | mk hB hD => exact .mk (hAB.trans hS hL hB) hD
+
+theorem liftN {B : Term} (h : E.IsJoinTarget S B) (n k : Nat) :
+    E.IsJoinTarget S (B.liftN n k) := by
+  cases h with
+  | mk hB hD => exact .mk (RuleSet.DefEq.liftN hB n k) (hD.liftN n k)
+
+theorem inst {B : Term} (h : E.IsJoinTarget S B) (a : Term) (k : Nat) :
+    E.IsJoinTarget S (B.inst a k) := by
+  cases h with
+  | mk hB hD => exact .mk (RuleSet.DefEq.inst hB (RuleSet.DefEq.refl a) k) (hD.inst a k)
+
+theorem ne_sort (hS : S.Stable) (hL : S.LevelCompat) {B : Term} {ℓ : Level}
+    (h : E.IsJoinTarget S B) : ¬ S.DefEq B (Term.sort ℓ) :=
+  h.isGraphType.ne_sort hS hL
+
+theorem ne_pi (hS : S.Stable) (hL : S.LevelCompat) {B A₁ B₁ : Term}
+    (h : E.IsJoinTarget S B) : ¬ S.DefEq B (Term.pi A₁ B₁) :=
+  h.isGraphType.ne_pi hS hL
+
+theorem ne_sigma (hS : S.Stable) (hL : S.LevelCompat) {B A₁ B₁ : Term}
+    (h : E.IsJoinTarget S B) : ¬ S.DefEq B (Term.sigma A₁ B₁) :=
+  h.isGraphType.ne_sigma hS hL
+
+end IsJoinTarget
 
 theorem TypeSort.sort {U : Nat} {k1 : Bool} {D : Term} {ℓ : Level}
     (hD : S.DefEq D (Term.sort ℓ)) (hℓ : ℓ.WF U) : E.TypeSort S U k1 D ℓ :=

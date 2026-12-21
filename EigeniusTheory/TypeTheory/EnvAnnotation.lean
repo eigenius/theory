@@ -120,28 +120,28 @@ theorem Bidir.mono (hT : ∀ c x, E.type? c = some x → E'.type? c = some x)
   | var hi => exact .var hi
   | sort hℓ => exact .sort hℓ
   | const hc hlen hls => exact .const (hT _ _ hc) hlen hls
-  | piF _ hC₁ hℓ₁ _ hC₂ hℓ₂ ih₁ ih₂ =>
-    exact .piF ih₁ (RuleSet.DefEq.mono hS hC₁) hℓ₁ ih₂ (RuleSet.DefEq.mono hS hC₂) hℓ₂
-  | infLam _ hC hℓ _ ih₁ ih₂ => exact .infLam ih₁ (RuleSet.DefEq.mono hS hC) hℓ ih₂
+  | piF _ hC₁ _ hC₂ ih₁ ih₂ =>
+    exact .piF ih₁ (Env.TypeSort.mono hS hK hC₁) ih₂ (Env.TypeSort.mono hS hK hC₂)
+  | infLam _ hC _ ih₁ ih₂ => exact .infLam ih₁ (Env.TypeSort.mono hS hK hC) ih₂
   | infApp _ hC _ _ ih₁ ih₂ ih₃ => exact .infApp ih₁ (RuleSet.DefEq.mono hS hC) ih₂ ih₃
-  | sigmaF _ hC₁ hℓ₁ _ hC₂ hℓ₂ ih₁ ih₂ =>
-    exact .sigmaF ih₁ (RuleSet.DefEq.mono hS hC₁) hℓ₁ ih₂ (RuleSet.DefEq.mono hS hC₂) hℓ₂
+  | sigmaF _ hC₁ _ hC₂ ih₁ ih₂ =>
+    exact .sigmaF ih₁ (Env.TypeSort.mono hS hK hC₁) ih₂ (Env.TypeSort.mono hS hK hC₂)
   | infFst _ hC _ ih₁ ih₂ => exact .infFst ih₁ (RuleSet.DefEq.mono hS hC) ih₂
   | infSnd _ hC _ ih₁ ih₂ => exact .infSnd ih₁ (RuleSet.DefEq.mono hS hC) ih₂
-  | idF _ hC hℓ _ _ ih₁ ih₂ ih₃ => exact .idF ih₁ (RuleSet.DefEq.mono hS hC) hℓ ih₂ ih₃
+  | idF _ hC _ _ ih₁ ih₂ ih₃ => exact .idF ih₁ (Env.TypeSort.mono hS hK hC) ih₂ ih₃
   | infJ _ hT' _ _ _ _ _ ih₁ ih₂ ihA ih₃ ih₄ ih₅ =>
     exact .infJ ih₁ (RuleSet.DefEq.mono hS hT') ih₂ ihA ih₃ ih₄ ih₅
-  | infAnn _ hC hℓ _ ih₁ ih₂ => exact .infAnn ih₁ (RuleSet.DefEq.mono hS hC) hℓ ih₂
-  | chkLam _ hD hℓ₀ hC _ _ hC' hℓ' hAA' _ ih₁ ih₂ ih₃ ih₄ =>
-    exact .chkLam ih₁ (RuleSet.DefEq.mono hS hD) hℓ₀ (RuleSet.DefEq.mono hS hC) ih₂ ih₃
-      (RuleSet.DefEq.mono hS hC') hℓ' (RuleSet.DefEq.mono hS hAA') ih₄
-  | chkPair _ hD hℓ₀ hC _ _ _ ih₁ ih₂ ih₃ ih₄ =>
-    exact .chkPair ih₁ (RuleSet.DefEq.mono hS hD) hℓ₀ (RuleSet.DefEq.mono hS hC) ih₂ ih₃ ih₄
-  | chkRefl _ hD hℓ₀ hC _ _ hxa hay ih₁ ih₂ ih₃ =>
-    exact .chkRefl ih₁ (RuleSet.DefEq.mono hS hD) hℓ₀ (RuleSet.DefEq.mono hS hC) ih₂ ih₃
+  | infAnn _ hC _ ih₁ ih₂ => exact .infAnn ih₁ (Env.TypeSort.mono hS hK hC) ih₂
+  | chkLam _ hD hC _ _ hC' hAA' _ ih₁ ih₂ ih₃ ih₄ =>
+    exact .chkLam ih₁ (Env.TypeSort.mono hS hK hD) (RuleSet.DefEq.mono hS hC) ih₂ ih₃
+      (Env.TypeSort.mono hS hK hC') (RuleSet.DefEq.mono hS hAA') ih₄
+  | chkPair _ hD hC _ _ _ ih₁ ih₂ ih₃ ih₄ =>
+    exact .chkPair ih₁ (Env.TypeSort.mono hS hK hD) (RuleSet.DefEq.mono hS hC) ih₂ ih₃ ih₄
+  | chkRefl _ hD hC _ _ hxa hay ih₁ ih₂ ih₃ =>
+    exact .chkRefl ih₁ (Env.TypeSort.mono hS hK hD) (RuleSet.DefEq.mono hS hC) ih₂ ih₃
       (RuleSet.DefEq.mono hS hxa) (RuleSet.DefEq.mono hS hay)
-  | chkSub _ hD hℓ₀ _ _ ih₁ ih₂ ih₃ =>
-    exact .chkSub ih₁ (RuleSet.DefEq.mono hS hD) hℓ₀ ih₂ ih₃
+  | chkSub _ hD _ _ ih₁ ih₂ ih₃ =>
+    exact .chkSub ih₁ (Env.TypeSort.mono hS hK hD) ih₂ ih₃
   | subConv hAB => exact .subConv (RuleSet.DefEq.mono hS hAB)
   | subCum hAm hBn hmn hm hn =>
     exact .subCum (RuleSet.DefEq.mono hS hAm) (RuleSet.DefEq.mono hS hBn) hmn hm hn
@@ -152,20 +152,47 @@ theorem Bidir.mono (hT : ∀ c x, E.type? c = some x → E'.type? c = some x)
     exact .subClassEnt hk (RuleSet.DefEq.mono hS hA) (RuleSet.DefEq.mono hS hB) (hC.mono hK)
   | subClassSub hk hA hB hC =>
     exact .subClassSub hk (RuleSet.DefEq.mono hS hA) (RuleSet.DefEq.mono hS hB) (hC.mono hK)
-  | chkSing hk _ hD hℓ₀ hC hs hl _ _ ih₁ ih₂ ih₃ =>
-    exact .chkSing hk ih₁ (RuleSet.DefEq.mono hS hD) hℓ₀ (RuleSet.DefEq.mono hS hC) (hs.mono hK) hl
+  | chkSing hk _ hD hC hs hl _ _ ih₁ ih₂ ih₃ =>
+    exact .chkSing hk ih₁ (Env.TypeSort.mono hS hK hD) (RuleSet.DefEq.mono hS hC) (hs.mono hK) hl
       ih₂ ih₃
-  | chkJoin hk _ hD hℓ₀ hC hj hl _ _ hT _ ih₁ ih₂ ih₃ ih₄ =>
-    exact .chkJoin hk ih₁ (RuleSet.DefEq.mono hS hD) hℓ₀ (RuleSet.DefEq.mono hS hC) (hj.mono hK) hl
+  | chkJoin hk _ hD hC hj hl _ _ hT _ ih₁ ih₂ ih₃ ih₄ =>
+    exact .chkJoin hk ih₁ (Env.TypeSort.mono hS hK hD) (RuleSet.DefEq.mono hS hC) (hj.mono hK) hl
       ih₂ ih₃ hT ih₄
   | subJoinI hk hB hj hl _ _ hT _ ih₁ ih₂ ih₃ =>
     exact .subJoinI hk (RuleSet.DefEq.mono hS hB) (hj.mono hK) hl ih₁ ih₂ hT ih₃
-  | subJoinL hk hA hj hl _ _ hB hc _ _ ih₁ ih₂ ih₃ ih₄ =>
-    exact .subJoinL hk (RuleSet.DefEq.mono hS hA) (hj.mono hK) hl ih₁ ih₂ (RuleSet.DefEq.mono hS hB)
-      (hc.mono hK) ih₃ ih₄
-  | subSing hk hA hs hl _ _ hB hc _ ih₁ ih₂ ih₃ =>
-    exact .subSing hk (RuleSet.DefEq.mono hS hA) (hs.mono hK) hl ih₁ ih₂ (RuleSet.DefEq.mono hS hB)
-      (hc.mono hK) ih₃
+  | subJoinL hk hA hj hl _ _ hB _ _ ih₁ ih₂ ih₃ ih₄ =>
+    exact .subJoinL hk (RuleSet.DefEq.mono hS hA) (hj.mono hK) hl ih₁ ih₂
+      (Env.IsJoinTarget.mono hS hK hB) ih₃ ih₄
+  | subSing hk hA hs hl _ _ hB _ ih₁ ih₂ ih₃ =>
+    exact .subSing hk (RuleSet.DefEq.mono hS hA) (hs.mono hK) hl ih₁ ih₂
+      (Env.IsGraphType.mono hS hK hB) ih₃
+  | recEmptyF hk hw => exact .recEmptyF hk hw
+  | recConsF hk _ hC₁ hu _ hRt hfr ih₁ ih₂ =>
+    exact .recConsF hk ih₁ (Env.TypeSort.mono hS hK hC₁) hu ih₂ hRt hfr
+  | infProj hk _ hC _ hRt hf ih₁ ih₂ =>
+    exact .infProj hk ih₁ (RuleSet.DefEq.mono hS hC) ih₂ hRt hf
+  | chkRvalEmpty hk _ hD hC hw ih =>
+    exact .chkRvalEmpty hk ih (Env.TypeSort.mono hS hK hD) (RuleSet.DefEq.mono hS hC) hw
+  | chkRvalConsHit hk _ hD hC _ _ _ ih₁ ih₂ ih₃ ih₄ =>
+    exact .chkRvalConsHit hk ih₁ (Env.TypeSort.mono hS hK hD) (RuleSet.DefEq.mono hS hC)
+      ih₂ ih₃ ih₄
+  | chkRvalConsExtra hk _ hD hC _ hRt hfr _ hTT₀ _ hUT hu _ ih₁ ih₂ ih₃ ih₄ ih₅ =>
+    exact .chkRvalConsExtra hk ih₁ (Env.TypeSort.mono hS hK hD) (RuleSet.DefEq.mono hS hC)
+      ih₂ hRt hfr ih₃ (RuleSet.DefEq.mono hS hTT₀) ih₄ (Env.TypeSort.mono hS hK hUT) hu ih₅
+  | subRec hk hA hB _ _ hw hsub _ ih₁ ih₂ ih₃ =>
+    exact .subRec hk (RuleSet.DefEq.mono hS hA) (RuleSet.DefEq.mono hS hB) ih₁ ih₂ hw hsub ih₃
+  | chkClassMem hk _ hD hT hc ih =>
+    exact .chkClassMem hk ih (Env.TypeSort.mono hS hK hD) (RuleSet.DefEq.mono hS hT) (hc.mono hK)
+  | subClassSet hk hA hB hc hcum hℓ =>
+    exact .subClassSet hk (RuleSet.DefEq.mono hS hA) (RuleSet.DefEq.mono hS hB)
+      (hc.mono hK) hcum hℓ
+  | subClassVar hk hc _ _ hD hB ih₁ ih₂ =>
+    exact .subClassVar hk (hc.mono hK) ih₁ ih₂ (RuleSet.DefEq.mono hS hD)
+      (RuleSet.DefEq.mono hS hB)
+  | subRef hk hr hl hl' hA hB hR hR' hcs hcs' hC hC' _ _ _ hanc ih₁ ih₂ ih₃ =>
+    exact .subRef hk (hr.mono hK) hl hl' (RuleSet.DefEq.mono hS hA) (RuleSet.DefEq.mono hS hB)
+      hR hR' hcs hcs' (fun C hCm ↦ (hC C hCm).mono hK) (fun C hCm ↦ (hC' C hCm).mono hK)
+      ih₁ ih₂ ih₃ (fun D' hD' ↦ let ⟨D, hD, hA'⟩ := hanc D' hD'; ⟨D, hD, hA'.mono hK⟩)
 
 /-- Environment weakening for K₀ and K₁. -/
 theorem Bidir.env_weakening {E' : Env} {j : KJudgment} (h : Bidir E E.rules U k1 j) :
@@ -174,8 +201,8 @@ theorem Bidir.env_weakening {E' : Env} {j : KJudgment} (h : Bidir E E.rules U k1
 
 theorem KType.env_weakening {E' : Env} {Γ : Ctx} {A : Term} (h : KType E E.rules U k1 Γ A) :
     KType (E ++ E') (E ++ E').rules U k1 Γ A := by
-  obtain ⟨D, ℓ, hD, hDℓ, hℓ⟩ := h
-  exact ⟨D, ℓ, hD.env_weakening, RuleSet.DefEq.mono Env.rules_append hDℓ, hℓ⟩
+  obtain ⟨D, ℓ, hD, hDℓ⟩ := h
+  exact ⟨D, ℓ, hD.env_weakening, Env.TypeSort.mono Env.rules_append Env.KGLe.append hDℓ⟩
 
 /-! ### Annotated declarations and environments -/
 
@@ -644,10 +671,29 @@ theorem transport {E' E : Env} (hW : E.WF) (h : E'.AnnotatedBy E) {U : Nat} {j :
   | subClassSub _ hC ih => exact .subClassSub ih (hC.mono h.ann.kgLe)
   | singI hs _ _ ih₁ ih₂ => exact .singI (hs.mono h.ann.kgLe) ih₁ ih₂
   | subJoinI hj _ _ hT ih₁ ih₂ => exact .subJoinI (hj.mono h.ann.kgLe) ih₁ ih₂ hT
-  | subJoinL hj _ _ hB hc _ _ ih₁ ih₂ ih₃ ih₄ =>
-    exact .subJoinL (hj.mono h.ann.kgLe) ih₁ ih₂ (hD hB) (hc.mono h.ann.kgLe) ih₃ ih₄
-  | subSing hs _ _ hB hc _ ih₁ ih₂ ih₃ =>
-    exact .subSing (hs.mono h.ann.kgLe) ih₁ ih₂ (hD hB) (hc.mono h.ann.kgLe) ih₃
+  | subJoinL hj _ _ hB _ _ ih₁ ih₂ ih₃ ih₄ =>
+    refine .subJoinL (hj.mono h.ann.kgLe) ih₁ ih₂ ?_ ih₃ ih₄
+    cases hB with
+    | mk hBe hc => exact .mk (hD hBe) (hc.mono h.ann.kgLe)
+  | subSing hs _ _ hB _ ih₁ ih₂ ih₃ =>
+    refine .subSing (hs.mono h.ann.kgLe) ih₁ ih₂ ?_ ih₃
+    cases hB with
+    | kgConst hBe hc => exact .kgConst (hD hBe) (hc.mono h.ann.kgLe)
+    | recTy hBe hR => exact .recTy (hD hBe) hR
+  | recEmptyF _ hw ih => exact .recEmptyF ih hw
+  | recConsF _ hu _ hR hfr ih₁ ih₂ => exact .recConsF ih₁ hu ih₂ hR hfr
+  | rvalEmpty _ hw ih => exact .rvalEmpty ih hw
+  | rvalConsHit _ _ _ ih₁ ih₂ ih₃ => exact .rvalConsHit ih₁ ih₂ ih₃
+  | rvalConsExtra _ _ hu _ hR hfr ih₁ ih₂ ih₃ => exact .rvalConsExtra ih₁ ih₂ hu ih₃ hR hfr
+  | recE _ hR hf ih => exact .recE ih hR hf
+  | subRec _ _ hw hsub _ ih₁ ih₂ ih₃ => exact .subRec ih₁ ih₂ hw hsub ih₃
+  | classMem _ hc ih => exact .classMem ih (hc.mono h.ann.kgLe)
+  | subClassSet _ hc ih => exact .subClassSet ih (hc.mono h.ann.kgLe)
+  | subClassVar hc _ ih => exact .subClassVar (hc.mono h.ann.kgLe) ih
+  | subRef hr hl hl' hR hR' hcs hcs' hC hC' _ _ _ hanc ih₁ ih₂ ih₃ =>
+    exact .subRef (hr.mono h.ann.kgLe) hl hl' hR hR' hcs hcs'
+      (fun C hCm ↦ (hC C hCm).mono h.ann.kgLe) (fun C hCm ↦ (hC' C hCm).mono h.ann.kgLe)
+      ih₁ ih₂ ih₃ (fun D' hD' ↦ let ⟨D, hD, hA'⟩ := hanc D' hD'; ⟨D, hD, hA'.mono h.ann.kgLe⟩)
 
 end Env.AnnotatedBy
 
@@ -657,8 +703,8 @@ end Env.AnnotatedBy
 theorem KType.sound_sort {Γ : Ctx} {A : Term} (hE : E.ClosedTypes) (hS : S.Stable)
     (hL : S.LevelCompat) (hΓ : WfCtx E S U Γ) (h : KType E S U k1 Γ A) :
     ∃ m, HasType E S U Γ A (Term.sort m) := by
-  obtain ⟨D, m, hD, hDm, hm⟩ := h
-  exact ⟨m, (Inf.sound hE hS hL hΓ hD).conv hDm (.sort hΓ hm)⟩
+  obtain ⟨D, m, hD, hDm⟩ := h
+  exact ⟨m, hDm.hasType hΓ (Inf.sound hE hS hL hΓ hD)⟩
 
 /-- The declaration's type, translated over an annotated prefix: a type of K₁ in the empty
 context that annotates the original. -/

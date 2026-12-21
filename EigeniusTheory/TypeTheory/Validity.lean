@@ -125,6 +125,32 @@ variable {E : Env} {S : RuleSet} {U : Nat}
 /-- Level instantiation: a judgment with `U` level parameters in scope holds at levels well
 formed over `U'` parameters, with `U'` parameters in scope. The environment is unchanged, since
 its declarations carry their own parameters. -/
+theorem Env.IsGraphType.instL {B : Term} (h : E.IsGraphType S B) (ls : List Level) :
+    E.IsGraphType S (B.instL ls) := by
+  cases h with
+  | kgConst hB hc => exact .kgConst (hB.instL_mkApp_const ls) hc
+  | recTy hB hR => exact .recTy (RuleSet.DefEq.instL hB ls) (hR.instL ls)
+
+theorem Env.IsJoinTarget.instL {B : Term} (h : E.IsJoinTarget S B) (ls : List Level) :
+    E.IsJoinTarget S (B.instL ls) := by
+  cases h with
+  | mk hB hD => exact .mk (RuleSet.DefEq.instL hB ls) (hD.instL ls)
+
+theorem Env.TypeSort.instL {U U' : Nat} {k1 : Bool} {D : Term} {ℓ : Level}
+    (h : E.TypeSort S U k1 D ℓ) {ls : List Level} (hls : ∀ l ∈ ls, l.WF U') :
+    E.TypeSort S U' k1 (D.instL ls) (ℓ.inst ls) := by
+  rcases h with ⟨hD, hℓ⟩ | ⟨hk, rfl, cls, hc, hD⟩
+  · exact Or.inl ⟨RuleSet.DefEq.instL hD ls, Level.WF.inst hls⟩
+  · exact Or.inr ⟨hk, rfl, cls, hc, RuleSet.DefEq.instL hD ls⟩
+
+theorem recTel_instL (fs : List (Name × Term)) (ls : List Level) :
+    Ctx.instL ls (Term.recTel fs) = Term.recTel (Term.instLRec ls fs) := by
+  induction fs with
+  | nil => rfl
+  | cons p fs ih =>
+    simp only [Term.recTel, Term.instLRec, Ctx.instL, List.map_append, List.map_cons, List.map_nil]
+    rw [← Ctx.instL, ih]
+
 theorem Derivable.instL {U' : Nat} {ls : List Level} (hls : ∀ l ∈ ls, l.WF U') {j : Judgment}
     (h : Derivable E S U j) : Derivable E S U' (j.instL ls) := by
   induction h with
@@ -174,9 +200,56 @@ theorem Derivable.instL {U' : Nat} {ls : List Level} (hls : ∀ l ∈ ls, l.WF U
   | subJoinI hj _ _ hT ih₁ ih₂ =>
     exact .subJoinI hj ih₁ ih₂
       (hT.imp (congrArg fun x : Term ↦ x.instL ls) (congrArg fun x : Term ↦ x.instL ls))
-  | subJoinL hj _ _ hB hc _ _ ih₁ ih₂ ih₃ ih₄ =>
-    exact .subJoinL hj ih₁ ih₂ (hB.instL_mkApp_const ls) hc ih₃ ih₄
-  | subSing hs _ _ hB hc _ ih₁ ih₂ ih₃ => exact .subSing hs ih₁ ih₂ (hB.instL_mkApp_const ls) hc ih₃
+  | subJoinL hj _ _ hB _ _ ih₁ ih₂ ih₃ ih₄ =>
+    exact .subJoinL hj ih₁ ih₂ (hB.instL ls) ih₃ ih₄
+  | subSing hs _ _ hB _ ih₁ ih₂ ih₃ => exact .subSing hs ih₁ ih₂ (hB.instL ls) ih₃
+  | recEmptyF _ _ ih => exact .recEmptyF ih (Level.WF.inst hls)
+  | recConsF _ hu _ hR hmem ih₁ ih₂ =>
+    exact .recConsF ih₁ (hu.inst ls) ih₂ (hR.instL ls) (by rwa [recLabels_instL])
+  | rvalEmpty _ _ ih => exact .rvalEmpty ih (Level.WF.inst hls)
+  | rvalConsHit _ _ _ ih₁ ih₂ ih₃ =>
+    dsimp only [Judgment.instL] at ih₂ ⊢
+    rw [instL_instN] at ih₂
+    exact .rvalConsHit ih₁ ih₂ ih₃
+  | rvalConsExtra _ _ hu _ hR hmem ih₁ ih₂ ih₃ =>
+    exact .rvalConsExtra ih₁ ih₂ (hu.inst ls) ih₃ (hR.instL ls) (by rwa [recLabels_instL])
+  | @recE Γ r R A l w _ hR hf ih =>
+    have hf' : recFieldType? (r.instL ls) l (R.instL ls) = some (A.instL ls) := by
+      rw [recFieldType?_instL, hf]; rfl
+    exact .recE ih (hR.instL ls) hf'
+  | @subRec Γ w w' fs fs' _ _ hw hsub _ ih₁ ih₂ ih₃ =>
+    dsimp only [Judgment.instL] at ih₁ ih₂ ⊢
+    simp only [instL_mkRecTy] at ih₁ ih₂ ⊢
+    refine .subRec ih₁ ih₂ (hw.inst ls) ?_ ?_
+    · intro j l A' hj
+      rw [instLRec_getElem?, Option.map_eq_some_iff] at hj
+      obtain ⟨⟨l₀, A'₀⟩, hj₀, heq⟩ := hj
+      simp only [Prod.mk.injEq] at heq
+      obtain ⟨rfl, rfl⟩ := heq
+      rw [instLRec_labels]
+      exact hsub j l₀ A'₀ hj₀
+    · intro j l A' i A hj hi
+      rw [instLRec_getElem?, Option.map_eq_some_iff] at hj hi
+      obtain ⟨⟨l', A'₀⟩, hj₀, heq'⟩ := hj
+      obtain ⟨⟨l₀, A₀⟩, hi₀, heq⟩ := hi
+      simp only [Prod.mk.injEq] at heq' heq
+      obtain ⟨rfl, rfl⟩ := heq'
+      obtain ⟨rfl, rfl⟩ := heq
+      have hih := ih₃ j l₀ A'₀ i A₀ hj₀ hi₀
+      dsimp only [Judgment.instL] at hih
+      rw [Ctx.instL, List.map_append] at hih
+      change Derivable E S U' (.sub (Ctx.instL ls (recTel fs) ++ Ctx.instL ls Γ) _ _) at hih
+      rw [recTel_instL, instL_liftN, ← rename_instL, ← instLRec_length ls fs,
+        ← instLRec_labels ls fs, ← instLRec_labels ls fs'] at hih
+      exact hih
+  | classMem _ hc ih => exact .classMem ih hc
+  | subClassSet _ hc ih => exact .subClassSet ih hc
+  | subClassVar hc _ ih => exact .subClassVar hc ih
+  | subRef hr _ _ hR hR' hcs hcs' hC hC' _ _ _ hanc ih₁ ih₂ ih₃ =>
+    dsimp only [Judgment.instL]
+    simp only [Term.instL_mkRefs]
+    exact .subRef hr (Level.WF.inst hls) (Level.WF.inst hls) (hR.instL ls) (hR'.instL ls)
+      hcs hcs' hC hC' ih₁ ih₂ ih₃ hanc
 
 /-! ### Validity -/
 
@@ -216,6 +289,44 @@ theorem WfCtx.lookup_type (hE : E.ClosedTypes) {Γ : Ctx} {i : Nat} {A : Term}
 declaration's own level parameters in scope. -/
 def Env.TypedDecls (E : Env) (S : RuleSet) : Prop :=
   ∀ c n A, E.type? c = some (n, A) → ∃ ℓ, HasType E S n [] A (Term.sort ℓ)
+
+/-- A field type read off a valid record type at a record with well-typed projections is a type. -/
+theorem HasType.recFieldType?_valid (hE : E.ClosedTypes) {Γ : Ctx} {r : Term} {l : Name} :
+    ∀ {fs : List (Name × Term)} {w ℓ : Level} {A : Term},
+      (fs.map Prod.fst).Nodup → HasType E S U Γ (Term.mkRecTy w fs) (Term.sort ℓ) →
+      (∀ k B, Term.recFieldType? r k (Term.mkRecTy w fs) = some B →
+        HasType E S U Γ (Term.proj r k) B) →
+      Term.recFieldType? r l (Term.mkRecTy w fs) = some A →
+      ∃ u, HasType E S U Γ A (Term.sort u)
+  | [], _, _, _, _, _, _, hf => by
+    simp [Term.mkRecTy, Term.recFieldType?, Term.recFieldTypeAux] at hf
+  | (k, B) :: fs, w, ℓ, A, hnd, hRs, hproj, hf => by
+    obtain ⟨hmem, hnd'⟩ := List.nodup_cons.1 hnd
+    have hR' : (Term.mkRecTy w fs).IsRecTy w := Term.IsRecTy.mkRecTy_iff.2 hnd'
+    obtain ⟨u₀, w₀, hB, -, hTail, -, -⟩ := HasType.recCons_inv hRs
+    rw [Term.mkRecTy, Term.recFieldType?_cons _ _ _ _ _ hR'] at hf
+    split_ifs at hf with heq
+    · obtain rfl := Option.some.inj hf
+      exact ⟨u₀, hB⟩
+    · have hk : HasType E S U Γ (Term.proj r k) B :=
+        hproj k B (by simp [Term.mkRecTy, Term.recFieldType?, Term.recFieldTypeAux, Term.instList])
+      have hTail' : HasType E S U Γ (Term.mkRecTy w (Term.instRec (Term.proj r k) fs 0))
+          (Term.sort (.succ (.succ w₀))) := by
+        simpa [Term.inst_mkRecTy, Term.inst] using hTail.subst₀ hE hk
+      rw [Term.inst_mkRecTy] at hf
+      refine HasType.recFieldType?_valid hE (fs := Term.instRec (Term.proj r k) fs 0)
+        (by rwa [Term.instRec_labels]) hTail' (fun k' B' hk' ↦ ?_) hf
+      have hmem' : k' ∈ fs.map Prod.fst := by
+        have his : (Term.recFieldType? r k'
+            (Term.mkRecTy w (Term.instRec (Term.proj r k) fs 0))).isSome := by
+          rw [hk']; rfl
+        rwa [Term.recFieldType?_isSome_iff, Term.recLabels_mkRecTy, Term.instRec_labels] at his
+      have hne : k ≠ k' := fun h ↦ hmem (h ▸ hmem')
+      refine hproj k' B' ?_
+      rw [Term.mkRecTy, Term.recFieldType?_cons _ _ _ _ _ hR', ite_eq_right hne, Term.inst_mkRecTy]
+      exact hk'
+termination_by fs => fs.length
+decreasing_by simp [Term.instRec_length]
 
 /-- The statement of validity, by judgment shape: the type of a typed term is a type, and both
 sides of a subsumption are types. -/
@@ -293,12 +404,31 @@ theorem Derivable.validMotive (hE : E.ClosedTypes) (hT : E.TypedDecls S) {j : Ju
   | subJoinI hj hT₁ hT₂ hT _ _ =>
     exact ⟨_, _, Term.of_eq_or (P := fun X ↦ HasType E S U _ X _) hT hT₁ hT₂,
       HasType.mkJoin_sort hj (HasType.valid_sort_wf hT₁) hT₁ hT₂⟩
-  | subJoinL hj hT₁ hT₂ _ _ _ _ _ _ ih₃ _ =>
+  | subJoinL hj hT₁ hT₂ _ _ _ _ _ ih₃ _ =>
     obtain ⟨-, ℓ', -, hB⟩ := ih₃
     exact ⟨_, _, HasType.mkJoin_sort hj (HasType.valid_sort_wf hT₁) hT₁ hT₂, hB⟩
-  | subSing hs ha hT _ _ _ _ _ ih₃ =>
+  | subSing hs ha hT _ _ _ _ ih₃ =>
     obtain ⟨-, ℓ', -, hB⟩ := ih₃
     exact ⟨_, _, HasType.mkSing_sort hs (HasType.valid_sort_wf hT) hT ha, hB⟩
+  | recEmptyF hΓ hw _ => exact ⟨_, .sort hΓ hw⟩
+  | recConsF hA _ hR _ _ _ ih₂ =>
+    obtain ⟨_, h₂⟩ := ih₂
+    exact ⟨_, .sort (HasType.wfCtx hA) h₂.sort_inv⟩
+  | rvalEmpty hΓ hw _ => exact ⟨_, .recEmptyF hΓ hw⟩
+  | rvalConsHit _ _ hR _ _ _ => exact ⟨_, hR⟩
+  | rvalConsExtra _ _ _ _ _ _ _ _ ih₃ => exact ih₃
+  | recE hr hR hf ih =>
+    obtain ⟨ℓ, hRs⟩ := ih
+    obtain ⟨fs, rfl, hnd⟩ := hR.exists_mkRecTy
+    exact HasType.recFieldType?_valid hE hnd hRs (fun k B hk ↦ .recE hr hR hk) hf
+  | subRec hR hR' _ _ _ _ _ _ => exact ⟨_, _, hR, hR'⟩
+  | classMem hΓ hc _ => exact ⟨_, .const hΓ hc.kgCls.type? rfl (by simp)⟩
+  | subClassSet hΓ hc _ =>
+    exact ⟨_, _, .const hΓ hc.type? rfl (by simp), .sort hΓ trivial⟩
+  | subClassVar hc hX _ =>
+    exact ⟨_, _, HasType.classSet hc.kgCls hX, HasType.const_set (HasType.wfCtx hX) hc.type?_entity⟩
+  | subRef hr hl hl' _ _ _ _ hC hC' hR hR' _ _ _ _ _ =>
+    exact ⟨_, _, HasType.mkRefs_sort hr hl hR hC, HasType.mkRefs_sort hr hl' hR' hC'⟩
 
 /-- Validity: the type of a typed term is a type, over an environment whose declared types are
 types. -/

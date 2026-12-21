@@ -92,10 +92,51 @@ theorem Derivable.closedMotive (hE : E.ClosedTypes) {j : Judgment} (h : Derivabl
   | subJoinI _ _ _ hT ih₁ ih₂ =>
     exact ⟨ih₁.1, Term.of_eq_or (P := fun X ↦ X.ClosedN _) hT ih₁.2.1 ih₂.2.1,
       Term.closedN_mkJoin ih₁.2.1 ih₂.2.1⟩
-  | subJoinL _ _ _ _ _ _ _ ih₁ ih₂ ih₃ _ =>
+  | subJoinL _ _ _ _ _ _ ih₁ ih₂ ih₃ _ =>
     exact ⟨ih₁.1, Term.closedN_mkJoin ih₁.2.1 ih₂.2.1, ih₃.2.2⟩
-  | subSing _ _ _ _ _ _ ih₁ ih₂ ih₃ =>
+  | subSing _ _ _ _ _ ih₁ ih₂ ih₃ =>
     exact ⟨ih₁.1, Term.closedN_mkSing ih₂.2.1 ih₁.2.1, ih₃.2.2⟩
+  | recEmptyF _ _ ih => exact ⟨ih, trivial, trivial⟩
+  | recConsF _ _ _ _ _ ih₁ ih₂ => exact ⟨ih₁.1, ⟨ih₁.2.1, ih₂.2.1⟩, trivial⟩
+  | rvalEmpty _ _ ih => exact ⟨ih, trivial, trivial⟩
+  | rvalConsHit _ _ _ ih₁ ih₂ ih₃ => exact ⟨ih₁.1, ⟨ih₁.2.1, ih₂.2.1⟩, ih₃.2.1⟩
+  | rvalConsExtra _ _ _ _ _ _ ih₁ _ ih₃ => exact ⟨ih₁.1, ⟨ih₁.2.1, ih₃.2.1⟩, ih₃.2.2⟩
+  | @recE Γ r R A l w _ _ hf ih =>
+    refine ⟨ih.1, ih.2.1, ?_⟩
+    have haux : ∀ (R : Term) (es : List Term) (A : Term),
+        R.ClosedN (Γ.length + es.length) → (∀ e ∈ es, e.ClosedN Γ.length) →
+        recFieldTypeAux r l es R = some A → A.ClosedN Γ.length := by
+      intro R
+      induction R with
+      | recCons k B R' _ ihR' =>
+        intro es A hcl hes h
+        simp only [recFieldTypeAux] at h
+        split_ifs at h with heq
+        · obtain rfl := Option.some.inj h
+          have hinst : ∀ (t : Term) (es : List Term),
+              t.ClosedN (Γ.length + es.length) → (∀ e ∈ es, e.ClosedN Γ.length) →
+              (t.instList es).ClosedN Γ.length := by
+            intro t es
+            induction es generalizing t with
+            | nil => intro ht _; exact ht
+            | cons e es ihe =>
+              intro ht he
+              have ht' : (t.inst e es.length).ClosedN (Γ.length + es.length) :=
+                ClosedN.instN ht (he e (List.mem_cons_self ..))
+              exact ihe _ ht' fun x hx ↦ he x (List.mem_cons_of_mem _ hx)
+          exact hinst B es hcl.1 hes
+        · exact ihR' _ A (by simpa [List.length_append, Nat.add_assoc] using hcl.2) (fun e he ↦ by
+            rcases List.mem_append.1 he with he | he
+            · exact hes e he
+            · simp only [List.mem_singleton] at he; subst he; exact ih.2.1) h
+      | _ => intro _ _ _ _ h; simp [recFieldTypeAux] at h
+    exact haux R [] A ih.2.2 (fun _ h ↦ nomatch h) hf
+  | subRec _ _ _ _ _ ih₁ ih₂ _ => exact ⟨ih₁.1, ih₁.2.1, ih₂.2.1⟩
+  | classMem _ _ ih => exact ⟨ih, trivial, trivial⟩
+  | subClassSet _ _ ih => exact ⟨ih, trivial, trivial⟩
+  | subClassVar _ _ ih => exact ⟨ih.1, ih.2.1, trivial⟩
+  | subRef _ _ _ _ _ _ _ _ _ _ _ _ _ ih₁ ih₂ _ =>
+    exact ⟨ih₁.1, Term.closedN_mkRefs ih₁.2.1, Term.closedN_mkRefs ih₂.2.1⟩
 
 /-- A typed term and its type have their free variables in the context. -/
 theorem HasType.closedN (hE : E.ClosedTypes) {Γ : Ctx} {a A : Term} (h : HasType E S U Γ a A) :

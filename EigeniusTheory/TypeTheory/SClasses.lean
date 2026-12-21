@@ -82,14 +82,15 @@ theorem peopleEnv_type?_alice : peopleEnv.type? "alice" = some (0, const "Person
 theorem peopleEnv_anc : peopleEnv.KGAnc peopleEnv.rules "Person" "Agent" :=
   have h₁ := peopleEnv_find? (c := "Person") (by simp [people, KGDecl.names])
   have h₂ := peopleEnv_find? (c := "Agent") (by simp [people, KGDecl.names])
-  ⟨people, h₁, h₂, by simp [people], by simp [people], .single ⟨rfl, rfl⟩, Env.arity_kg h₁,
-    Env.arity_kg h₂⟩
+  ⟨people, h₁, h₂, people_wf, by simp [people], by simp [people], .single ⟨rfl, rfl⟩,
+    Env.arity_kg h₁, Env.arity_kg h₂⟩
 
 /-- `Person` is a class of the class system of `Entity`. -/
 theorem peopleEnv_class : peopleEnv.KGClass peopleEnv.rules "Person" "Entity" :=
   have h₁ := peopleEnv_find? (c := "Person") (by simp [people, KGDecl.names])
   have h₂ := peopleEnv_find? (c := "Entity") (by simp [people, KGDecl.names])
-  ⟨people, h₁, h₂, by simp [people], rfl, by simp [people], Env.arity_kg h₁, Env.arity_kg h₂⟩
+  ⟨people, h₁, h₂, people_wf, by simp [people], rfl, by simp [people], Env.arity_kg h₁,
+    Env.arity_kg h₂⟩
 
 /-- `alice` infers its type `Person` (Rule `Const`). -/
 theorem Inf.alice {U : Nat} {Γ : Ctx} :
@@ -132,7 +133,7 @@ theorem Chk.alice_sing {U : Nat} {Γ : Ctx} :
       (mkSing "sing" .zero (const "Person" []) (const "alice" [])) :=
   .chkSing rfl (Inf.mkSing_sort (Env.rules_stable _) (Env.rules_levelCompat _) peopleEnv_sing
       trivial (Chk.people_class (by simp [people])) Chk.alice)
-    (RuleSet.DefEq.refl _) trivial (RuleSet.DefEq.refl _) peopleEnv_sing trivial
+    (.sort (RuleSet.DefEq.refl _) trivial) (RuleSet.DefEq.refl _) peopleEnv_sing trivial
     (Chk.people_class (by simp [people])) Chk.alice
 
 /-- `alice : Person ∨ Agent` in K₁, by Rule `Join-I`. -/
@@ -141,7 +142,7 @@ theorem Chk.alice_join {U : Nat} {Γ : Ctx} :
       (mkJoin "join" .zero (const "Person" []) (const "Agent" [])) :=
   .chkJoin rfl (Inf.mkJoin_sort peopleEnv_join trivial (Chk.people_class (by simp [people]))
       (Chk.people_class (by simp [people])))
-    (RuleSet.DefEq.refl _) trivial (RuleSet.DefEq.refl _) peopleEnv_join trivial
+    (.sort (RuleSet.DefEq.refl _) trivial) (RuleSet.DefEq.refl _) peopleEnv_join trivial
     (Chk.people_class (by simp [people])) (Chk.people_class (by simp [people])) (Or.inl rfl)
     Chk.alice
 
@@ -149,11 +150,56 @@ theorem Chk.alice_join {U : Nat} {Γ : Ctx} :
 theorem SubK.people_join {U : Nat} {Γ : Ctx} :
     SubK peopleEnv peopleEnv.rules U true Γ
       (mkJoin "join" .zero (const "Person" []) (const "Agent" [])) (const "Agent" []) :=
-  .subJoinL (c := "Agent") (ls := []) (as := []) rfl (RuleSet.DefEq.refl _) peopleEnv_join trivial
+  .subJoinL rfl (RuleSet.DefEq.refl _) peopleEnv_join trivial
     (Chk.people_class (by simp [people])) (Chk.people_class (by simp [people]))
-    (RuleSet.DefEq.refl _) peopleEnv_anc.kgConst_right
+    (.ofSet (RuleSet.DefEq.refl _) peopleEnv_anc.kgData_right peopleEnv_anc.type?_right)
     (.subClassSub rfl (RuleSet.DefEq.refl _) (RuleSet.DefEq.refl _) peopleEnv_anc)
     (.subConv (RuleSet.DefEq.refl _))
+
+/-- The record type `{who : C}` over a class `C` is formed at `Sort 2`. -/
+theorem Inf.people_rec {U : Nat} {Γ : Ctx} {C : Name} (hC : C ∈ people.classes) :
+    Inf peopleEnv peopleEnv.rules U true Γ (mkRecTy .zero [("who", const C [])])
+      (sort (.succ (.succ .zero))) :=
+  .recConsF rfl (.const (peopleEnv_type?_class hC) rfl (by simp))
+    (.sort (RuleSet.DefEq.refl _) trivial) (le_refl _) (.recEmptyF rfl trivial) (.empty _)
+    (by simp)
+
+/-- `{who : Person} ∨ {who : Agent} ⊑ {who : Agent}` in K₁, by Rule `Join-L` into a record type
+of graph data: the first component lies below it by `Rec-Sub`, with `Class-Sub` at the field,
+and the second is the record type itself. -/
+theorem SubK.people_join_rec {U : Nat} {Γ : Ctx} :
+    SubK peopleEnv peopleEnv.rules U true Γ
+      (mkJoin "join" (.succ .zero) (mkRecTy .zero [("who", const "Person" [])])
+        (mkRecTy .zero [("who", const "Agent" [])]))
+      (mkRecTy .zero [("who", const "Agent" [])]) := by
+  have hRP := Inf.people_rec (U := U) (Γ := Γ) (C := "Person") (by simp [people])
+  have hRA := Inf.people_rec (U := U) (Γ := Γ) (C := "Agent") (by simp [people])
+  have hwf : (Level.succ (.succ .zero)).WF U := trivial
+  refine .subJoinL rfl (RuleSet.DefEq.refl _) peopleEnv_join trivial
+    (Inf.chk_self hRP (KType.sort hwf)) (Inf.chk_self hRA (KType.sort hwf)) ?_ ?_
+    (.subConv (RuleSet.DefEq.refl _))
+  · -- the record type on the right is graph data: its field type is a class
+    exact .mk (RuleSet.DefEq.refl _)
+      (.recCons (.set peopleEnv_anc.kgData_right peopleEnv_anc.type?_right) (.recEmpty _)
+        (.empty _) (by simp))
+  · refine .subRec rfl (RuleSet.DefEq.refl _) (RuleSet.DefEq.refl _) hRP hRA (le_refl _)
+      ?_ ?_
+    · intro j l A' hj
+      match j, hj with
+      | 0, hj =>
+        simp only [List.getElem?_cons_zero, Option.some.injEq, Prod.mk.injEq] at hj
+        obtain ⟨rfl, -⟩ := hj
+        simp
+      | j + 1, hj => simp at hj
+    · intro j l A' i A hj hi
+      match j, i, hj, hi with
+      | 0, 0, hj, hi =>
+        simp only [List.getElem?_cons_zero, Option.some.injEq, Prod.mk.injEq] at hj hi
+        obtain ⟨rfl, rfl⟩ := hj
+        obtain ⟨-, rfl⟩ := hi
+        exact .subClassSub rfl (RuleSet.DefEq.refl _) (RuleSet.DefEq.refl _) peopleEnv_anc
+      | 0, i + 1, _, hi => simp at hi
+      | j + 1, _, hj, _ => simp at hj
 
 /-- `alice : sing Person alice` in the declarative system, by Rule `Sing-I`. -/
 theorem HasType.alice_sing {U : Nat} :

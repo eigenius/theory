@@ -642,7 +642,7 @@ theorem RecSetting.minor_app (R : RecSetting V hV hVV H ER d cv cvR lvR) {k : Na
     ((R.ctorK k hk).mono' R.typeLe R.rulesLe R.kgLe).monoU (Nat.le_add_right _ _)
   have hminK := R.minorType_k hk
   rw [IndDecl.minorType_eq, ← pis_append] at hminK
-  obtain ⟨hctxB, Db, mb, hbinf, hDb, hmb⟩ := KType.pis_inv hΔR hminK
+  obtain ⟨hctxB, Db, mb, hbinf, hDb⟩ := KType.pis_inv hΔR hminK
   have hQlen : (ihListRev hf (d.ctors[k]).args.reverse).length =
       (IndDecl.ihTele d.ctors[k] k).length := hIHs.length
   have hctx : KWfCtx ER ER.rules d.recLevels true (IndDecl.ihTele d.ctors[k] k ++
@@ -719,7 +719,7 @@ theorem RecSetting.minor_app (R : RecSetting V hV hVV H ER d cv cvR lvR) {k : Na
     exact ⟨A', hA'⟩
   have hbody := minorBody_val V hV hVV R.closedH R.ktH R.closedR R.ktR R.typeLe R.rulesLe R.kgLe
     R.joinU R.joinN R.cv_R R.dtyR hk (R.ctyR k hk) (R.ctorLW k hk) hcKR (R.cv_c k hk)
-    (R.ctors k hk).args hidxH (R.ctors k hk).indices_length hΔ hΔR hctx ⟨Db, mb, hbinf', hDb, hmb⟩
+    (R.ctors k hk).args hidxH (R.ctors k hk).indices_length hΔ hΔR hctx ⟨Db, mb, hbinf', hDb⟩
       hus hvslen hQlen
     hρB hps.length hTV his'
   refine ⟨hTVall, hPiff, ?_⟩
@@ -844,7 +844,7 @@ theorem motive_appVals_isProp {E' : Env} {U' : Nat} (hE' : E'.ClosedTypes)
     rw [pis_cons]
     rfl
   rw [hmot] at hmK hWC
-  obtain ⟨hctx, D, m, hD, -, -⟩ := KType.pis_inv hΓ hmK
+  obtain ⟨hctx, D, m, hD, -⟩ := KType.pis_inv hΓ hmK
   have hnp := KIsProp.not_sort hE' hK' hS hL (lv := lv') hctx (Inf.sort_inv hD).1
   obtain ⟨W', hW', hmem⟩ := SModel.appVals_mem_pis_inv hE' hK' hS hL hΓ hmK hnp hWC hC
     (by simpa using hxs) happ
@@ -858,7 +858,7 @@ theorem RecSetting.recBody_prop_iff (R : RecSetting V hV hVV H ER d cv cvR lvR) 
     KIsProp ER ER.rules d.recLevels true lvR d.recTele d.recBody ↔ d.elimLevel.eval lvR = 0 := by
   have hrecK := R.recK
   rw [IndDecl.recType_eq] at hrecK
-  obtain ⟨hctxT, Db, mb, hbinf, -, -⟩ := KType.pis_inv .nil hrecK
+  obtain ⟨hctxT, Db, mb, hbinf, -⟩ := KType.pis_inv .nil hrecK
   rw [List.append_nil] at hctxT hbinf
   have hlenT : d.recTele.length = d.indices.length + d.ctors.length + 2 + d.params.length := by
     rw [IndDecl.recTele_length, IndDecl.recArity]; omega
@@ -915,7 +915,7 @@ theorem RecSetting.recTele_vals (R : RecSetting V hV hVV H ER d cv cvR lvR)
       MinorVals V hV hVV ER d cvR lvR msv C ps := by
   have hrecK := R.recK
   rw [IndDecl.recType_eq] at hrecK
-  obtain ⟨-, Db, mb, hbinf, hDb, hmb⟩ := KType.pis_inv .nil hrecK
+  obtain ⟨-, Db, mb, hbinf, hDb⟩ := KType.pis_inv .nil hrecK
   rw [List.append_nil] at hbinf
   have hctxT := R.recTele_ctx
   have hlenT : d.recTele.length = d.indices.length + d.ctors.length + 2 + d.params.length := by
@@ -1007,7 +1007,7 @@ theorem RecSetting.recTele_vals (R : RecSetting V hV hVV H ER d cv cvR lvR)
     congr 1
     simp [hisvlen, hmsvlen]
     omega
-  obtain ⟨Dm, ℓm, hmajinf, -, -⟩ := hmajK
+  obtain ⟨Dm, ℓm, hmajinf, -⟩ := hmajK
   obtain ⟨is', his', -, -, hWxeq⟩ := interp_famApp_varsC R.closedR R.ktR R.joinU hDR R.dtyR hls
     R.defI hctxI (k := d.indices.length + d.ctors.length + 1) (idx := varsFrom 0 d.indices.length)
     (by simp) hmajinf (by simp; omega) hρI hpslen hpsk hWx
@@ -1024,7 +1024,7 @@ theorem RecSetting.recTele_vals (R : RecSetting V hV hVV H ER d cv cvR lvR)
     rw [hWxeq, his'eq] at hxW
     exact mem_of_mem_toZF hxW
   -- the motive applied to the indices and the major premise
-  have hbodyK : KType ER ER.rules d.recLevels true d.recTele d.recBody := ⟨Db, mb, hbinf, hDb, hmb⟩
+  have hbodyK : KType ER ER.rules d.recLevels true d.recTele d.recBody := ⟨Db, mb, hbinf, hDb⟩
   have hvalsB : (𝕄).interpList ER ER.rules d.recLevels true cvR lvR d.recTele
       (SModel.pushAll (M := 𝕄) ρ₀ ((x :: isv) ++ ((msv ++ [C]) ++ ps)))
       (varsFrom 1 d.indices.length ++ [bvar 0]) = some (isv.reverse ++ [x]) := by

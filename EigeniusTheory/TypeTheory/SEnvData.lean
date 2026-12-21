@@ -513,11 +513,11 @@ theorem constMem_extend {E E' : Env} {cv cv' : Name → (Nat → Nat) → ZFSet.
   have hS' : E'.rules.Stable := Env.rules_stable E'
   have hL' : E'.rules.LevelCompat := Env.rules_levelCompat E'
   obtain ⟨w, hw, hmem, hp⟩ := h
-  obtain ⟨D, m, hAD, hDm, -⟩ := hA
+  obtain ⟨D, m, hAD, hDm⟩ := hA
   have hweak := Bidir.sEnvWeak hE hK hS hL hT hR hG hE' hK' hS' hL' (hJ' n) (M := 𝕄) hcv lv hAD
     .nil ρ
   refine ⟨w, hweak ▸ hw, hv lv ▸ hmem, fun hp' ↦ hp ?_⟩
-  exact (KIsProp.env_iff hT hR hG hE' hK' hS' hL' .nil hAD hDm).mpr hp'
+  exact (KIsProp.env_iff_sort hT hR hG hE' hK' hS' hL' .nil hAD hDm).mpr hp'
 
 /-- A transparent definition of `E` denotes the value of its body in an extension `E'` of `E`,
 under a valuation that agrees on the constants of `E`. -/
@@ -759,9 +759,9 @@ noncomputable def EnvData.defn {E : Env} {c : Name} {n : Nat} {A t : Term} {tr :
       let EM := D.model hW₀ hKC₀ n
       obtain ⟨v, W, hv, hWA, hvW⟩ := SEnvModel.sound hW₀ h₀ hK₀ (hKC₀.ktypedBodies hW₀)
         (hKC₀.kindWf hW₀) EM lv .nil ht (EM.envOf_nil lv ρ₀)
-      obtain ⟨D', m, hAD, hDm, hm⟩ := hA
+      obtain ⟨D', m, hAD, hDm⟩ := hA
       obtain ⟨W', hW', -, hpW'⟩ := SEnvModel.type_val hW₀ h₀ hK₀ (hKC₀.ktypedBodies hW₀)
-        (hKC₀.kindWf hW₀) EM lv .nil hAD hDm hm (EM.envOf_nil lv ρ₀)
+        (hKC₀.kindWf hW₀) EM lv .nil hAD hDm (EM.envOf_nil lv ρ₀)
       have hAcl : A.Closed := hW.closedTypes _ _ _ hc
       have hρ : (𝕄).interp E E.rules n true D.cv lv [] A ρ =
           (𝕄).interp E E.rules n true D.cv lv [] A ρ₀ :=

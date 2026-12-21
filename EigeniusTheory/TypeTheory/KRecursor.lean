@@ -90,8 +90,8 @@ def IndDecl.KRecurTyped (d : IndDecl) (E : Env) (U : Nat) (args : List CtorArg) 
 theorem KType.mono' {E' : Env} {S' : RuleSet}
     (hT : ∀ c x, E.type? c = some x → E'.type? c = some x) (hS : ∀ {t u}, S.R t u → S'.R t u)
     (hK : E.KGLe E' S') {Γ : Ctx} {A : Term} (h : KType E S U k1 Γ A) : KType E' S' U k1 Γ A := by
-  obtain ⟨D, ℓ, hD, hDℓ, hℓ⟩ := h
-  exact ⟨D, ℓ, Bidir.mono hT hS hK hD, RuleSet.DefEq.mono hS hDℓ, hℓ⟩
+  obtain ⟨D, ℓ, hD, hDℓ⟩ := h
+  exact ⟨D, ℓ, Bidir.mono hT hS hK hD, Env.TypeSort.mono hS hK hDℓ⟩
 
 theorem KWfCtx.mono' {E' : Env} {S' : RuleSet}
     (hT : ∀ c x, E.type? c = some x → E'.type? c = some x) (hS : ∀ {t u}, S.R t u → S'.R t u)
@@ -238,7 +238,7 @@ theorem IndDecl.KCtorTyped.ctorType_ktype {d : IndDecl} {E : Env} {c : Ctor}
   have hlv : d.level.WF d.nlevels := by
     obtain ⟨-, hsort⟩ := KType.pis_inv .nil (show KType E E.rules d.nlevels true []
       (pis (d.indices ++ d.params) (sort d.level)) by rw [pis_append]; exact hfam)
-    obtain ⟨D, ℓ, hD, -, -⟩ := hsort
+    obtain ⟨D, ℓ, hD, _⟩ := hsort
     exact hD.sort_inv.1
   obtain ⟨T₁, h₁, h₁K, h₁e⟩ := Inf.app_vars hE (Θ := d.params) (Γ := []) (f := d.self)
     (T := pis d.indices (sort d.level)) hDty hfam rfl
@@ -252,7 +252,7 @@ theorem IndDecl.KCtorTyped.ctorType_ktype {d : IndDecl} {E : Env} {c : Ctor}
     c.indices (R := sort d.level) (by rw [liftTele_length, h.indices_length]) h₂ h₂K
     (by rw [erase_liftN, h₁e, ← erase_liftN, liftN_pis]; simp [Term.liftN]) h.indices
   rw [← mkApp_append] at h₃
-  refine KType.pis_sort h.args ⟨T₂, d.level, h₃, RuleSet.DefEq.of_erase_eq ?_, hlv⟩
+  refine KType.pis_sort h.args ⟨T₂, d.level, h₃, .sort (RuleSet.DefEq.of_erase_eq ?_) hlv⟩
   rw [h₃e, instRev_sort]
 
 /-! ### Induction hypotheses and minor premises in K₁ -/
@@ -419,7 +419,7 @@ theorem IndDecl.kih_sort (hE : E.ClosedTypes) {d : IndDecl} (hv : d.elimLevel.WF
         (ihs ++ liftTele nC 0 (d.argTypes args) ++ Δ₁ ++ d.params))
       (mkApp (bvar (Θ.length + ihs.length + i + 1 + (args.length - 1 - i) + nC - 1))
         (idx'' ++ [mkApp (bvar (Θ.length + ihs.length + i)) (varsFrom 0 Θ.length)])) :=
-    ⟨_, _, hbody', RuleSet.DefEq.of_erase_eq (by rw [erase_inst, hB₀]; rfl), hv⟩
+    ⟨_, _, hbody', .sort (RuleSet.DefEq.of_erase_eq (by rw [erase_inst, hB₀]; rfl)) hv⟩
   exact KType.pis_sort hWf'' hbodyK
 
 /-- The telescope of induction hypotheses of the arguments `as`, a suffix of the arguments in
@@ -558,7 +558,7 @@ theorem IndDecl.kminorType_sort (hE : E.ClosedTypes) {d : IndDecl} {c : Ctor}
           [mkApp (const c.name (Level.params d.nlevels))
             (varsFrom (ihs.length + m + nC) d.params.length ++ varsFrom ihs.length m)])) := by
     rw [show ihs.length + m + nC = m + nC + ihs.length by omega]
-    exact ⟨_, _, hbody', RuleSet.DefEq.of_erase_eq (by rw [erase_inst, hB₀]; rfl), hv⟩
+    exact ⟨_, _, hbody', .sort (RuleSet.DefEq.of_erase_eq (by rw [erase_inst, hB₀]; rfl)) hv⟩
   have h₁ := KType.pis_sort (Θ := ihs) (by simpa [List.append_assoc] using hihs)
     (by simpa [List.append_assoc] using hbodyK)
   have h₂ := KType.pis_sort (Θ := liftTele nC 0 A)
@@ -608,7 +608,7 @@ theorem IndDecl.krecType_sort_of {E E₂ : Env} {d : IndDecl} (hE : E.ClosedType
     rwa [List.drop_left] at this
   have hv := d.elimLevel_wf
   have hlv : d.level.WF d.recLevels := by
-    obtain ⟨D, ℓ, hD, -, -⟩ := hsortK
+    obtain ⟨D, ℓ, hD, _⟩ := hsortK
     exact hD.sort_inv.1
   -- the family at its level parameters
   have hDty : Inf E₂ E₂.rules d.recLevels true []
@@ -627,7 +627,7 @@ theorem IndDecl.krecType_sort_of {E E₂ : Env} {d : IndDecl} (hE : E.ClosedType
         (mkApp d.self (varsFrom d.indices.length d.params.length ++
           varsFrom 0 d.indices.length)) T' := by
       simpa [IndDecl.self, Term.liftN] using hT'
-    exact ⟨_, _, hT'', RuleSet.DefEq.of_erase_eq (by rw [hTe]), hlv⟩
+    exact ⟨_, _, hT'', .sort (RuleSet.DefEq.of_erase_eq (by rw [hTe])) hlv⟩
   have hMsort : KType E₂ E₂.rules d.recLevels true d.params d.motiveType :=
     KType.pis_sort hPI (hDpi.pi (KType.sort hv))
   have hΓ₀ : KWfCtx E₂ E₂.rules d.recLevels true (d.motiveType :: d.params) := .cons hP hMsort
@@ -709,7 +709,7 @@ theorem IndDecl.krecType_sort_of {E E₂ : Env} {d : IndDecl} (hE : E.ClosedType
         (mkApp d.self (varsFrom (d.indices.length + d.ctors.length + 1) d.params.length ++
           varsFrom 0 d.indices.length)) T' := by
       simpa [IndDecl.self, Term.liftN, Nat.add_assoc] using hT'
-    exact ⟨_, _, hT'', RuleSet.DefEq.of_erase_eq (by rw [hTe]; rfl), hlv⟩
+    exact ⟨_, _, hT'', .sort (RuleSet.DefEq.of_erase_eq (by rw [hTe]; rfl)) hlv⟩
   have hΓx := KWfCtx.cons hind hDpi'
   have hvars := KArgsTyped.vars_liftTele hE₂
     (Δ := [mkApp d.self (varsFrom (d.indices.length + d.ctors.length + 1) d.params.length ++
@@ -773,7 +773,7 @@ theorem IndDecl.krecType_sort_of {E E₂ : Env} {d : IndDecl} (hE : E.ClosedType
         (d.minorsFrom d.ctors 0 ++ [d.motiveType]) ++ d.params))
       (mkApp (bvar (1 + d.indices.length + d.ctors.length))
         (varsFrom 1 d.indices.length ++ [bvar 0])) :=
-    ⟨_, _, hCx, RuleSet.DefEq.of_erase_eq (by rw [erase_inst, hB₀]; rfl), hv⟩
+    ⟨_, _, hCx, .sort (RuleSet.DefEq.of_erase_eq (by rw [erase_inst, hB₀]; rfl)) hv⟩
   have htail := hDpi'.pi hCx'
   have h₁ := KType.pis_sort (Θ := liftTele (d.ctors.length + 1) 0 d.indices)
     (Γ := (d.minorsFrom d.ctors 0 ++ [d.motiveType]) ++ d.params)

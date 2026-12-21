@@ -256,6 +256,12 @@ theorem CumLe.inst {a b : Level} (h : a.CumLe b) (ls : List Level) :
   rw [eval_inst, eval_inst]
   exact h _
 
+/-- The level order `≤` is compatible with level substitution. -/
+theorem LE.inst {a b : Level} (h : a ≤ b) (ls : List Level) : a.inst ls ≤ b.inst ls := by
+  intro ρ
+  rw [eval_inst, eval_inst]
+  exact h _
+
 /-- `imax` is monotone in the order of cumulativity in its second argument, which decides whether
 it is `zero`. -/
 theorem CumLe.imax {a₁ a₂ b₁ b₂ : Level} (h₁ : a₁ ≤ b₁) (h₂ : a₂.CumLe b₂) :

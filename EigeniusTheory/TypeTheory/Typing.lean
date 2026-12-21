@@ -23,8 +23,13 @@ of the variable `i` is the `i`-th entry lifted over the entries up to it.
 Rules `Class-Ent` and `Class-Sub` of Chapter 5 (Sections 5.5 and 5.6) are base cases of
 subsumption between the classes and `Entity` of a class system of the environment. The rules of
 the joins and singletons of Chapter 5 (Section 5.7) are Rule `Sing-I`, a typing rule, and Rules
-`Join-I`, `Join-L`, and `Sing-Sub`, subsumption rules; `Join-L` and `Sing-Sub` lead into data
-types, types definitionally equal to a constant of a class system applied to arguments.
+`Join-I`, `Join-L`, and `Sing-Sub`, subsumption rules. `Sing-Sub` leads into graph types: types
+definitionally equal to a constant of a class system applied to arguments or to a record type.
+`Join-L` leads into join targets, the graph types that are graph data (`Env.IsJoinTarget`): a
+class, `Entity`, a join, a refinement, a singleton over graph data, or a record type whose field
+types are, hereditarily, graph data. Into a record type with a field that is not graph data (a
+proposition, a `Π`-type, a universe) it is not formalized, because proof agreement
+(`lem:mltt-k0-sorts`, `KProofs.lean`) is open for a term of a join projected at such a field.
 
 Rule `Π-Prop` is the instance of `Π-F` at a proposition and is derived. Rule `PI` of
 `fig:mltt-prop` is derived from the axiom `irrel` of the environment (`Irrel.lean`). Rule `Const`
@@ -174,22 +179,79 @@ inductive Derivable (E : Env) (S : RuleSet) (U : Nat) : Judgment → Prop
       E.KGJoin S j → Derivable E S U (.typ Γ T₁ (sort (.succ l))) →
       Derivable E S U (.typ Γ T₂ (sort (.succ l))) → (T = T₁ ∨ T = T₂) →
       Derivable E S U (.sub Γ T (mkJoin j l T₁ T₂))
-  /-- Rule `Join-L` (Chapter 5, Section 5.7), into a graph type: a join lies below a type above
-  both of its types whose reduct is a constant of a class system applied to arguments. -/
-  | subJoinL {Γ : Ctx} {T₁ T₂ B : Term} {j c : Name} {l : Level} {ls : List Level}
-      {as : List Term} :
+  /-- Rule `Join-L` (Chapter 5, Section 5.7), into a join target: a join lies below a type above
+  both of its types that is graph data (`IsJoinTarget`): a class, `Entity`, a join, a
+  refinement, a singleton over graph data, or a record type whose field types are graph data. -/
+  | subJoinL {Γ : Ctx} {T₁ T₂ B : Term} {j : Name} {l : Level} :
       E.KGJoin S j → Derivable E S U (.typ Γ T₁ (sort (.succ l))) →
-      Derivable E S U (.typ Γ T₂ (sort (.succ l))) → S.DefEq B (mkApp (const c ls) as) →
-      E.KGConst S c → Derivable E S U (.sub Γ T₁ B) → Derivable E S U (.sub Γ T₂ B) →
+      Derivable E S U (.typ Γ T₂ (sort (.succ l))) → E.IsJoinTarget S B →
+      Derivable E S U (.sub Γ T₁ B) → Derivable E S U (.sub Γ T₂ B) →
       Derivable E S U (.sub Γ (mkJoin j l T₁ T₂) B)
-  /-- Rule `Sing-Sub` (Chapter 5, Section 5.7), into a graph type: a singleton lies below a type
-  above the type it is formed over whose reduct is a constant of a class system applied to
-  arguments. -/
-  | subSing {Γ : Ctx} {T a B : Term} {s c : Name} {l : Level} {ls : List Level}
-      {as : List Term} :
+  /-- Rule `Sing-Sub` (Chapter 5, Section 5.7), into a graph type: a singleton lies below a graph
+  type above the type it is formed over. -/
+  | subSing {Γ : Ctx} {T a B : Term} {s : Name} {l : Level} :
       E.KGSing S s → Derivable E S U (.typ Γ a T) → Derivable E S U (.typ Γ T (sort (.succ l))) →
-      S.DefEq B (mkApp (const c ls) as) → E.KGConst S c → Derivable E S U (.sub Γ T B) →
+      E.IsGraphType S B → Derivable E S U (.sub Γ T B) →
       Derivable E S U (.sub Γ (mkSing s l T a) B)
+  /-- Rule `Rec-F` (empty record type, Chapter 5, Section 5.4): `⟨⟩_w : Sort (w+2)`. -/
+  | recEmptyF {Γ : Ctx} {w : Level} :
+      Derivable E S U (.ctx Γ) → w.WF U →
+      Derivable E S U (.typ Γ (recEmpty w) (sort (.succ (.succ w))))
+  /-- Rule `Rec-F` (field extension, Chapter 5, Section 5.4): `⟨l : A, R⟩_w : Sort (w+2)` when
+  `A : Sort u` with `u ≤ w+1`, `R : Sort (w+2)` under `A`, and `l` is fresh in `R`. -/
+  | recConsF {Γ : Ctx} {l : Name} {A R : Term} {u w : Level} :
+      Derivable E S U (.typ Γ A (sort u)) → u ≤ .succ w →
+      Derivable E S U (.typ (A :: Γ) R (sort (.succ (.succ w)))) → R.IsRecTy w →
+      l ∉ R.recLabels → Derivable E S U (.typ Γ (recCons l A R) (sort (.succ (.succ w))))
+  /-- Rule `Rec-I` (empty record literal): `⟨⟩ : ⟨⟩_w`. -/
+  | rvalEmpty {Γ : Ctx} {w : Level} :
+      Derivable E S U (.ctx Γ) → w.WF U → Derivable E S U (.typ Γ rvalEmpty (recEmpty w))
+  /-- Rule `Rec-I` (head field match): `⟨l = a, r⟩ : ⟨l : A, R⟩_w`. -/
+  | rvalConsHit {Γ : Ctx} {l : Name} {a r A R : Term} {w : Level} :
+      Derivable E S U (.typ Γ a A) → Derivable E S U (.typ Γ r (R.inst a)) →
+      Derivable E S U (.typ Γ (recCons l A R) (sort (.succ (.succ w)))) →
+      Derivable E S U (.typ Γ (rvalCons l a r) (recCons l A R))
+  /-- Rule `Rec-I` (width-inclusive extra field): `⟨l = a, r⟩ : R` when `l ∉ labels(R)` and `a`
+  inhabits a type of `Sort u` with `u ≤ w+1`. -/
+  | rvalConsExtra {Γ : Ctx} {l : Name} {a r T R : Term} {u w : Level} :
+      Derivable E S U (.typ Γ a T) → Derivable E S U (.typ Γ T (sort u)) → u ≤ .succ w →
+      Derivable E S U (.typ Γ r R) → R.IsRecTy w → l ∉ R.recLabels →
+      Derivable E S U (.typ Γ (rvalCons l a r) R)
+  /-- Rule `Rec-E` (record projection, Chapter 5, Section 5.4): `r.l : A_l[r.k/k]`. -/
+  | recE {Γ : Ctx} {r R A : Term} {l : Name} {w : Level} :
+      Derivable E S U (.typ Γ r R) → R.IsRecTy w → recFieldType? r l R = some A →
+      Derivable E S U (.typ Γ (proj r l) A)
+  /-- Rule `Rec-Sub` (dependent width, depth, and reordering record subsumption, Chapter 5,
+  Section 5.4). -/
+  | subRec {Γ : Ctx} {w w' : Level} {fs fs' : List (Name × Term)} :
+      Derivable E S U (.typ Γ (mkRecTy w fs) (sort (.succ (.succ w)))) →
+      Derivable E S U (.typ Γ (mkRecTy w' fs') (sort (.succ (.succ w')))) → w ≤ w' →
+      (∀ (j : Nat) (l : Name) (A' : Term), fs'[j]? = some (l, A') → l ∈ fs.map Prod.fst) →
+      (∀ (j : Nat) (l : Name) (A' : Term) (i : Nat) (A : Term),
+        fs'[j]? = some (l, A') → fs[i]? = some (l, A) →
+        Derivable E S U (.sub (recTel fs ++ Γ) (A.liftN (fs.length - i))
+          (A'.rename (embedRen (fs.map Prod.fst) (fs'.map Prod.fst) j)))) →
+      Derivable E S U (.sub Γ (mkRecTy w fs) (mkRecTy w' fs'))
+  /-- `def:kg-class-type`: every declared class is an inhabitant of `Class`. -/
+  | classMem {Γ : Ctx} {C cls : Name} :
+      Derivable E S U (.ctx Γ) → E.KGClassCls S C cls →
+      Derivable E S U (.typ Γ (const C []) (const cls []))
+  /-- `def:kg-class-type`: `Class ⊑ Set`, so every `X : Class` is a type in `Set`. -/
+  | subClassSet {Γ : Ctx} {cls : Name} :
+      Derivable E S U (.ctx Γ) → E.KGCls S cls →
+      Derivable E S U (.sub Γ (const cls []) (sort (.succ .zero)))
+  /-- `def:kg-class-type`: every `X : Class` lies below `Entity`. -/
+  | subClassVar {Γ : Ctx} {X : Term} {cls e : Name} :
+      E.KGClassEnt S cls e → Derivable E S U (.typ Γ X (const cls [])) →
+      Derivable E S U (.sub Γ X (const e []))
+  /-- Rule `Ref-Sub` (Chapter 5, Section 5.6): refinement subsumption on `R ∧ ⋀ cs`. -/
+  | subRef {Γ : Ctx} {r : Name} {l l' w w' : Level} {R R' : Term} {cs cs' : List Name} :
+      E.KGRef S r → l.WF U → l'.WF U → R.IsRecTy w → R'.IsRecTy w' → cs ≠ [] → cs' ≠ [] →
+      (∀ C ∈ cs, E.KGClassIn S C r) → (∀ C ∈ cs', E.KGClassIn S C r) →
+      Derivable E S U (.typ Γ R (sort (.succ l))) →
+      Derivable E S U (.typ Γ R' (sort (.succ l'))) →
+      Derivable E S U (.sub Γ R R') → (∀ D' ∈ cs', ∃ D ∈ cs, E.KGAnc S D D') →
+      Derivable E S U (.sub Γ (mkRefs r l R cs) (mkRefs r l' R' cs'))
 
 /-- `Γ ctx` (`def:mltt-judgements`). -/
 abbrev WfCtx (E : Env) (S : RuleSet) (U : Nat) (Γ : Ctx) : Prop :=
@@ -243,8 +305,19 @@ theorem Derivable.wfCtx_drop {j : Judgment} (h : Derivable E S U j) :
   | subClassSub _ _ ih => exact ih
   | singI _ _ _ ih _ => exact ih
   | subJoinI _ _ _ _ ih _ => exact ih
-  | subJoinL _ _ _ _ _ _ _ ih _ _ _ => exact ih
-  | subSing _ _ _ _ _ _ ih _ _ => exact ih
+  | subJoinL _ _ _ _ _ _ ih _ _ _ => exact ih
+  | subSing _ _ _ _ _ ih _ _ => exact ih
+  | recEmptyF _ _ ih => exact ih
+  | recConsF _ _ _ _ _ ih _ => exact ih
+  | rvalEmpty _ _ ih => exact ih
+  | rvalConsHit _ _ _ ih _ _ => exact ih
+  | rvalConsExtra _ _ _ _ _ _ ih _ _ => exact ih
+  | recE _ _ _ ih => exact ih
+  | subRec _ _ _ _ _ ih _ _ => exact ih
+  | classMem _ _ ih => exact ih
+  | subClassSet _ _ ih => exact ih
+  | subClassVar _ _ ih => exact ih
+  | subRef _ _ _ _ _ _ _ _ _ _ _ _ _ ih _ _ => exact ih
 
 theorem HasType.wfCtx {Γ : Ctx} {a A : Term} (h : HasType E S U Γ a A) : WfCtx E S U Γ :=
   h.wfCtx_drop 0
@@ -312,6 +385,39 @@ theorem HasType.ident_inv {Γ : Ctx} {A a b T : Term}
     (h : HasType E S U Γ (Term.ident A a b) T) :
     ∃ ℓ, HasType E S U Γ A (Term.sort ℓ) ∧ HasType E S U Γ a A ∧ HasType E S U Γ b A :=
   Derivable.ident_inv h rfl
+
+/-- Generation for record type extensions. -/
+theorem Derivable.recCons_inv {j : Judgment} (h : Derivable E S U j) :
+    ∀ {Γ : Ctx} {l : Name} {A R T : Term}, j = .typ Γ (Term.recCons l A R) T →
+    ∃ u w, HasType E S U Γ A (Term.sort u) ∧ u ≤ .succ w ∧
+      HasType E S U (A :: Γ) R (Term.sort (.succ (.succ w))) ∧ R.IsRecTy w ∧ l ∉ R.recLabels := by
+  induction h with
+  | recConsF hA hu hR hrec hmem =>
+    intro _ _ _ _ _ heq; cases heq; exact ⟨_, _, hA, hu, hR, hrec, hmem⟩
+  | conv _ _ _ ih _ => intro _ _ _ _ _ heq; cases heq; exact ih rfl
+  | sub _ _ _ ih _ _ => intro _ _ _ _ _ heq; cases heq; exact ih rfl
+  | singI _ _ _ ih _ => intro _ _ _ _ _ heq; cases heq; exact ih rfl
+  | _ => intro _ _ _ _ _ heq; cases heq
+
+theorem HasType.recCons_inv {Γ : Ctx} {l : Name} {A R T : Term}
+    (h : HasType E S U Γ (Term.recCons l A R) T) :
+    ∃ u w, HasType E S U Γ A (Term.sort u) ∧ u ≤ .succ w ∧
+      HasType E S U (A :: Γ) R (Term.sort (.succ (.succ w))) ∧ R.IsRecTy w ∧ l ∉ R.recLabels :=
+  Derivable.recCons_inv h rfl
+
+/-- Generation for empty record types. -/
+theorem Derivable.recEmpty_inv {j : Judgment} (h : Derivable E S U j) :
+    ∀ {Γ : Ctx} {w : Level} {T : Term}, j = .typ Γ (Term.recEmpty w) T → w.WF U := by
+  induction h with
+  | recEmptyF _ hw => intro _ _ _ heq; cases heq; exact hw
+  | conv _ _ _ ih _ => intro _ _ _ heq; cases heq; exact ih rfl
+  | sub _ _ _ ih _ _ => intro _ _ _ heq; cases heq; exact ih rfl
+  | singI _ _ _ ih _ => intro _ _ _ heq; cases heq; exact ih rfl
+  | _ => intro _ _ _ heq; cases heq
+
+theorem HasType.recEmpty_inv {Γ : Ctx} {w : Level} {T : Term}
+    (h : HasType E S U Γ (Term.recEmpty w) T) : w.WF U :=
+  Derivable.recEmpty_inv h rfl
 
 /-! ### Monotonicity in the rule set -/
 
@@ -429,6 +535,54 @@ theorem HasType.mkSing_sort {Γ : Ctx} {s : Name} {l : Level} {T a : Term}
     simpa [KGDecl.singType, instL, Level.inst, inst] using Derivable.piE hc hT
   exact Derivable.piE h₁ ha
 
+/-- A refinement `ref A C` of `A : Sort (l+1)` by `C : Set` is a type of `Sort (l+1)`. -/
+theorem HasType.mkRef_sort {Γ : Ctx} {r : Name} {l : Level} {A C : Term}
+    (hr : E.KGRef S r) (hl : l.WF U) (hA : HasType E S U Γ A (Term.sort (.succ l)))
+    (hC : HasType E S U Γ C (Term.sort (.succ .zero))) :
+    HasType E S U Γ (Term.mkRef r l A C) (Term.sort (.succ l)) := by
+  have hc := Derivable.const (ls := [l]) hA.wfCtx hr.type? rfl (by simpa using hl)
+  have h₁ : HasType E S U Γ (app (const r [l]) A)
+      (pi (Term.sort (.succ .zero)) (Term.sort (.succ l))) := by
+    simpa [KGDecl.refType, instL, Level.inst, inst] using Derivable.piE hc hA
+  exact Derivable.piE h₁ hC
+
+/-- An iterated refinement `R ∧ ⋀ cs` is a type of `Sort (l+1)`. -/
+theorem HasType.mkRefs_sort {Γ : Ctx} {r : Name} {l : Level} {R : Term}
+    (hr : E.KGRef S r) (hl : l.WF U) (hR : HasType E S U Γ R (Term.sort (.succ l))) :
+    ∀ {cs : List Name}, (∀ C ∈ cs, E.KGClassIn S C r) →
+      HasType E S U Γ (Term.mkRefs r l R cs) (Term.sort (.succ l))
+  | [], _ => hR
+  | C :: cs, hcs =>
+    HasType.mkRef_sort hr hl
+      (HasType.mkRefs_sort hr hl hR (cs := cs) fun D hD ↦ hcs D (List.mem_cons_of_mem _ hD))
+      (HasType.const_set hR.wfCtx (hcs C (List.mem_cons_self ..)).type?_class)
+
+/-- `def:kg-class-type`: every term of type `Class` is a type in `Set`. -/
+theorem HasType.classSet {Γ : Ctx} {X : Term} {cls : Name}
+    (hcls : E.KGCls S cls) (hX : HasType E S U Γ X (Term.const cls [])) :
+    HasType E S U Γ X (Term.sort (.succ .zero)) :=
+  hX.sub (.subClassSet hX.wfCtx hcls) (.sort hX.wfCtx trivial)
+
+theorem Env.IsGraphType.mono {E' : Env} {S' : RuleSet}
+    (hS : ∀ {t u}, S.R t u → S'.R t u) (hK : E.KGLe E' S') {B : Term}
+    (h : E.IsGraphType S B) : E'.IsGraphType S' B := by
+  cases h with
+  | kgConst hB hc => exact .kgConst (RuleSet.DefEq.mono hS hB) (hc.mono hK)
+  | recTy hB hR => exact .recTy (RuleSet.DefEq.mono hS hB) hR
+
+theorem Env.IsJoinTarget.mono {E' : Env} {S' : RuleSet}
+    (hS : ∀ {t u}, S.R t u → S'.R t u) (hK : E.KGLe E' S') {B : Term}
+    (h : E.IsJoinTarget S B) : E'.IsJoinTarget S' B := by
+  cases h with
+  | mk hB hD => exact .mk (RuleSet.DefEq.mono hS hB) (hD.mono hK)
+
+theorem Env.TypeSort.mono {E' : Env} {S' : RuleSet}
+    (hS : ∀ {t u}, S.R t u → S'.R t u) (hK : E.KGLe E' S') {k1 : Bool} {D : Term} {ℓ : Level}
+    (h : E.TypeSort S U k1 D ℓ) : E'.TypeSort S' U k1 D ℓ := by
+  rcases h with ⟨hD, hℓ⟩ | ⟨hk, rfl, cls, hc, hD⟩
+  · exact Or.inl ⟨RuleSet.DefEq.mono hS hD, hℓ⟩
+  · exact Or.inr ⟨hk, rfl, cls, hc.mono hK, RuleSet.DefEq.mono hS hD⟩
+
 /-- A constant of a class system in force has no rules. -/
 theorem Env.arity_kg {E : Env} {c : Name} {k : KGDecl} (h : E.find? c = some (.kg k)) :
     E.arity c = none := by
@@ -485,10 +639,24 @@ theorem Derivable.mono {E' : Env} {S' : RuleSet}
   | subClassSub _ hC ih => exact .subClassSub ih (hC.mono hK)
   | singI hs _ _ ih₁ ih₂ => exact .singI (hs.mono hK) ih₁ ih₂
   | subJoinI hj _ _ hT ih₁ ih₂ => exact .subJoinI (hj.mono hK) ih₁ ih₂ hT
-  | subJoinL hj _ _ hB hc _ _ ih₁ ih₂ ih₃ ih₄ =>
-    exact .subJoinL (hj.mono hK) ih₁ ih₂ (RuleSet.DefEq.mono hS hB) (hc.mono hK) ih₃ ih₄
-  | subSing hs _ _ hB hc _ ih₁ ih₂ ih₃ =>
-    exact .subSing (hs.mono hK) ih₁ ih₂ (RuleSet.DefEq.mono hS hB) (hc.mono hK) ih₃
+  | subJoinL hj _ _ hB _ _ ih₁ ih₂ ih₃ ih₄ =>
+    exact .subJoinL (hj.mono hK) ih₁ ih₂ (hB.mono hS hK) ih₃ ih₄
+  | subSing hs _ _ hB _ ih₁ ih₂ ih₃ =>
+    exact .subSing (hs.mono hK) ih₁ ih₂ (hB.mono hS hK) ih₃
+  | recEmptyF _ hw ih => exact .recEmptyF ih hw
+  | recConsF _ hu _ hR hmem ih₁ ih₂ => exact .recConsF ih₁ hu ih₂ hR hmem
+  | rvalEmpty _ hw ih => exact .rvalEmpty ih hw
+  | rvalConsHit _ _ _ ih₁ ih₂ ih₃ => exact .rvalConsHit ih₁ ih₂ ih₃
+  | rvalConsExtra _ _ hu _ hR hmem ih₁ ih₂ ih₃ => exact .rvalConsExtra ih₁ ih₂ hu ih₃ hR hmem
+  | recE _ hR hf ih => exact .recE ih hR hf
+  | subRec _ _ hw hsub _ ih₁ ih₂ ih₃ => exact .subRec ih₁ ih₂ hw hsub ih₃
+  | classMem _ hc ih => exact .classMem ih (hc.mono hK)
+  | subClassSet _ hc ih => exact .subClassSet ih (hc.mono hK)
+  | subClassVar hc _ ih => exact .subClassVar (hc.mono hK) ih
+  | subRef hr hl hl' hR hR' hcs hcs' hC hC' _ _ _ hanc ih₁ ih₂ ih₃ =>
+    exact .subRef (hr.mono hK) hl hl' hR hR' hcs hcs' (fun C h ↦ (hC C h).mono hK)
+      (fun C h ↦ (hC' C h).mono hK) ih₁ ih₂ ih₃ fun D' hD' ↦
+        let ⟨D, hD, h⟩ := hanc D' hD'; ⟨D, hD, h.mono hK⟩
 
 /-- A declaration in force stays in force under extension at the end. -/
 theorem Env.InForce.append {E E' : Env} {d : IndDecl} (h : E.InForce d) : (E ++ E').InForce d :=

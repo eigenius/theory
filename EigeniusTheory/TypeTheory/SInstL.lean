@@ -40,11 +40,11 @@ theorem KIsProof.instL_chk {U n : Nat} (hJU : SortJoin E S U k1) (hJn : SortJoin
     (hΓ : KWfCtx E S n k1 Γ) (h : Chk E S n k1 Γ t T) :
     KIsProof E S U k1 lv (Γ.instL ls) (t.instL ls) ↔
       KIsProof E S n k1 (ModelStructure.levelsVal lv ls) Γ t := by
-  obtain ⟨D, m, hT, hD, -⟩ := h.ktype
+  obtain ⟨D, m, hT, hD⟩ := h.ktype
   have h' : Chk E S U k1 (Γ.instL ls) (t.instL ls) (T.instL ls) := Bidir.instL hls h
   have hT' : Inf E S U k1 (Γ.instL ls) (T.instL ls) (D.instL ls) := Bidir.instL hls hT
-  rw [KIsProof.iff_chk hE hK hS hL hJn hΓ h hT hD,
-    KIsProof.iff_chk hE hK hS hL hJU (KWfCtx.instL hls hΓ) h' hT' (RuleSet.DefEq.instL hD ls),
+  rw [KIsProof.iff_chk_obs hE hK hS hL hJn hΓ h hT hD.toObs,
+    KIsProof.iff_chk_obs hE hK hS hL hJU (KWfCtx.instL hls hΓ) h' hT' (hD.instL hls).toObs,
     Level.eval_inst]
   rfl
 
@@ -55,6 +55,19 @@ theorem KIsProof.instL_inf {U n : Nat} (hJU : SortJoin E S U k1) (hJn : SortJoin
     KIsProof E S U k1 lv (Γ.instL ls) (t.instL ls) ↔
       KIsProof E S n k1 (ModelStructure.levelsVal lv ls) Γ t :=
   KIsProof.instL_chk hE hK hS hL hJU hJn hls hΓ (Inf.chk_self h (Inf.valid hE hK hS hL hΓ h))
+
+/-- Level instantiation does not change whether a type is a proposition, for a type that infers
+a universe or `Class`. -/
+theorem KIsProp.instL_obs {U n : Nat} {lv : Nat → Nat} {ls : List Level}
+    (hls : ∀ l ∈ ls, l.WF U) {Γ : Ctx} {X D : Term} {m : Level} (hΓ : KWfCtx E S n k1 Γ)
+    (h : Inf E S n k1 Γ X D) (hD : E.TypeSort S n k1 D m) :
+    KIsProp E S U k1 lv (Γ.instL ls) (X.instL ls) ↔
+      KIsProp E S n k1 (ModelStructure.levelsVal lv ls) Γ X := by
+  have h' : Inf E S U k1 (Γ.instL ls) (X.instL ls) (D.instL ls) := Bidir.instL hls h
+  rw [KIsProp.iff_inf_obs hE hK hS hL hΓ h hD.toObs,
+    KIsProp.iff_inf_obs hE hK hS hL (KWfCtx.instL hls hΓ) h' (hD.instL hls).toObs,
+    Level.eval_inst]
+  rfl
 
 /-- Level instantiation does not change whether a type is a proposition. -/
 theorem KIsProp.instL {U n : Nat} {lv : Nat → Nat} {ls : List Level} (hls : ∀ l ∈ ls, l.WF U)
@@ -76,6 +89,16 @@ theorem KIsProp.closed {U : Nat} {lv : Nat → Nat} {X D : Term} {m : Level}
   rw [List.append_nil, hcl.liftN_eq (Nat.zero_le _)] at hw
   rw [KIsProp.iff_inf hE hK hS hL hΓ hw (RuleSet.DefEq.liftN hD _ 0),
     KIsProp.iff_inf hE hK hS hL .nil h hD]
+
+/-- Whether a closed type is a proposition does not depend on the context, for a type that
+infers an observable sort. -/
+theorem KIsProp.closed_obs {U : Nat} {lv : Nat → Nat} {X D : Term} {m : Level}
+    (h : Inf E S U k1 [] X D) (hD : ObsTypeSort E S k1 D m) (hcl : X.Closed) {Γ : Ctx}
+    (hΓ : KWfCtx E S U k1 Γ) : KIsProp E S U k1 lv Γ X ↔ KIsProp E S U k1 lv [] X := by
+  have hw := Inf.weakenMany hE Γ h
+  rw [List.append_nil, hcl.liftN_eq (Nat.zero_le _)] at hw
+  rw [KIsProp.iff_inf_obs hE hK hS hL hΓ hw (hD.liftN _ 0),
+    KIsProp.iff_inf_obs hE hK hS hL .nil h hD]
 
 end Sorts
 
@@ -157,26 +180,26 @@ theorem Bidir.sInstL (hE : E.ClosedTypes) (hK : E.KTyped S k1) (hS : S.Stable)
     exact SModel.interp_const_eq'
       (KIsProof.instL_inf hE hK hS hL hJU hJn hls hΓ (.const hc hlen hls'))
       (by rw [SModel.levelsVal_instL])
-  | piF hA hC₁ hℓ₁ hB hC₂ hℓ₂ ihA ihB =>
+  | piF hA hC₁ hB hC₂ ihA ihB =>
     intro hΓ ρ
     exact SModel.interp_pi_eq
-      (KIsProp.instL hE hK hS hL hls hΓ (.piF hA hC₁ hℓ₁ hB hC₂ hℓ₂) (RuleSet.DefEq.refl _))
-      (ihA hΓ ρ) fun v ↦ ihB (.cons hΓ ⟨_, _, hA, hC₁, hℓ₁⟩) (SemEnv.push ρ v)
-  | infLam hA hC hℓ hb ihA ihb =>
+      (KIsProp.instL hE hK hS hL hls hΓ (.piF hA hC₁ hB hC₂) (RuleSet.DefEq.refl _))
+      (ihA hΓ ρ) fun v ↦ ihB (.cons hΓ ⟨_, _, hA, hC₁⟩) (SemEnv.push ρ v)
+  | infLam hA hC hb ihA ihb =>
     intro hΓ ρ
     exact SModel.interp_lam_eq
-      (KIsProof.instL_inf hE hK hS hL hJU hJn hls hΓ (.infLam hA hC hℓ hb))
-      (ihA hΓ ρ) fun v ↦ ihb (.cons hΓ ⟨_, _, hA, hC, hℓ⟩) (SemEnv.push ρ v)
+      (KIsProof.instL_inf hE hK hS hL hJU hJn hls hΓ (.infLam hA hC hb))
+      (ihA hΓ ρ) fun v ↦ ihb (.cons hΓ ⟨_, _, hA, hC⟩) (SemEnv.push ρ v)
   | infApp hf hC hpi ha ihf ihpi iha =>
     intro hΓ ρ
     exact SModel.interp_app_eq
       (KIsProof.instL_inf hE hK hS hL hJU hJn hls hΓ (.infApp hf hC hpi ha))
       (ihf hΓ ρ) (iha hΓ ρ)
-  | sigmaF hA hC₁ hℓ₁ hB hC₂ hℓ₂ ihA ihB =>
+  | sigmaF hA hC₁ hB hC₂ ihA ihB =>
     intro hΓ ρ
     exact SModel.interp_sigma_eq
-      (KIsProp.instL hE hK hS hL hls hΓ (.sigmaF hA hC₁ hℓ₁ hB hC₂ hℓ₂) (RuleSet.DefEq.refl _))
-      (ihA hΓ ρ) fun v ↦ ihB (.cons hΓ ⟨_, _, hA, hC₁, hℓ₁⟩) (SemEnv.push ρ v)
+      (KIsProp.instL hE hK hS hL hls hΓ (.sigmaF hA hC₁ hB hC₂) (RuleSet.DefEq.refl _))
+      (ihA hΓ ρ) fun v ↦ ihB (.cons hΓ ⟨_, _, hA, hC₁⟩) (SemEnv.push ρ v)
   | infFst hp hC hsig ihp ihsig =>
     intro hΓ ρ
     exact SModel.interp_fst_eq
@@ -185,36 +208,70 @@ theorem Bidir.sInstL (hE : E.ClosedTypes) (hK : E.KTyped S k1) (hS : S.Stable)
     intro hΓ ρ
     exact SModel.interp_snd_eq
       (KIsProof.instL_inf hE hK hS hL hJU hJn hls hΓ (.infSnd hp hC hsig)) (ihp hΓ ρ)
-  | idF hA hC hℓ ha hb ihA iha ihb =>
+  | idF hA hC ha hb ihA iha ihb =>
     intro hΓ ρ
     exact SModel.interp_ident_eq (iha hΓ ρ) (ihb hΓ ρ)
   | infJ hCm hT hM ha hd hb hp ihCm ihM iha ihd ihb ihp =>
     intro hΓ ρ
     exact SModel.interp_jelim_eq
       (KIsProof.instL_inf hE hK hS hL hJU hJn hls hΓ (.infJ hCm hT hM ha hd hb hp)) (ihd hΓ ρ)
-  | infAnn hA hC hℓ ha ihA iha =>
+  | infAnn hA hC ha ihA iha =>
     intro hΓ ρ
     simp only [Term.instL, SModel.interp]
     exact iha hΓ ρ
-  | chkLam hC hD hℓ₀ hCpi hpi hA hC' hℓ' hAA' hb ihC ihpi ihA ihb =>
+  | chkLam hC hD hCpi hpi hA hC' hAA' hb ihC ihpi ihA ihb =>
     intro hΓ ρ
     exact SModel.interp_lam_eq
       (KIsProof.instL_chk hE hK hS hL hJU hJn hls hΓ
-        (.chkLam hC hD hℓ₀ hCpi hpi hA hC' hℓ' hAA' hb))
-      (ihA hΓ ρ) fun v ↦ ihb (.cons hΓ ⟨_, _, hA, hC', hℓ'⟩) (SemEnv.push ρ v)
-  | chkPair hC hD hℓ₀ hCsig hsig ha hb ihC ihsig iha ihb =>
+        (.chkLam hC hD hCpi hpi hA hC' hAA' hb))
+      (ihA hΓ ρ) fun v ↦ ihb (.cons hΓ ⟨_, _, hA, hC'⟩) (SemEnv.push ρ v)
+  | chkPair hC hD hCsig hsig ha hb ihC ihsig iha ihb =>
     intro hΓ ρ
     exact SModel.interp_pair_eq
-      (KIsProof.instL_chk hE hK hS hL hJU hJn hls hΓ (.chkPair hC hD hℓ₀ hCsig hsig ha hb))
+      (KIsProof.instL_chk hE hK hS hL hJU hJn hls hΓ (.chkPair hC hD hCsig hsig ha hb))
       (iha hΓ ρ) (ihb hΓ ρ)
-  | chkRefl hC hD hℓ₀ hCid hid ha hxa hay ihC ihid iha =>
+  | chkRefl hC hD hCid hid ha hxa hay ihC ihid iha =>
     intro hΓ ρ
     rfl
-  | chkSub hB hD hℓ₀ ha hsub ihB iha ihsub =>
+  | chkSub hB hD ha hsub ihB iha ihsub =>
     intro hΓ ρ
     exact iha hΓ ρ
-  | chkSing _ _ _ _ _ _ _ _ _ _ _ iha => exact iha
-  | chkJoin _ _ _ _ _ _ _ _ _ _ _ _ _ _ iha => exact iha
+  | chkSing _ _ _ _ _ _ _ _ _ _ iha => exact iha
+  | chkJoin _ _ _ _ _ _ _ _ _ _ _ _ _ iha => exact iha
+  | recEmptyF _ _ =>
+    intro hΓ ρ
+    simp only [Term.instL, SModel.interp]
+    rw [Level.eval_inst]
+    rfl
+  | recConsF hk hA hC hu hR hRs hl ihA ihR =>
+    intro hΓ ρ
+    exact SModel.interp_recCons_eq (ihA hΓ ρ) fun v ↦
+      ihR (.cons hΓ ⟨_, _, hA, hC⟩) (SemEnv.push ρ v)
+  | infProj hk hr hC hR hRs hf ihr ihR =>
+    intro hΓ ρ
+    exact SModel.interp_proj_eq
+      (KIsProof.instL_inf hE hK hS hL hJU hJn hls hΓ (.infProj hk hr hC hR hRs hf)) (ihr hΓ ρ)
+  | chkRvalEmpty hk hC hD hCe hw ihC =>
+    intro hΓ ρ
+    exact SModel.interp_rvalEmpty_eq
+      (KIsProof.instL_chk hE hK hS hL hJU hJn hls hΓ (.chkRvalEmpty hk hC hD hCe hw))
+  | chkRvalConsHit hk hC hD hCe hRt ha hr ihC ihRt iha ihr =>
+    intro hΓ ρ
+    exact SModel.interp_rvalCons_eq
+      (KIsProof.instL_chk hE hK hS hL hJU hJn hls hΓ
+        (.chkRvalConsHit hk hC hD hCe hRt ha hr))
+      (iha hΓ ρ) (ihr hΓ ρ)
+  | chkRvalConsExtra hk hC hD hCR hR hrec hfresh ha hTT₀ hT₀ hUT hu hr ihC ihR iha ihT₀ ihr =>
+    intro hΓ ρ
+    exact SModel.interp_rvalCons_eq
+      (KIsProof.instL_chk hE hK hS hL hJU hJn hls hΓ
+        (.chkRvalConsExtra hk hC hD hCR hR hrec hfresh ha hTT₀ hT₀ hUT hu hr))
+      (iha hΓ ρ) (ihr hΓ ρ)
+  | chkClassMem hk hT hD hTc hc ihT =>
+    intro hΓ ρ
+    exact SModel.interp_const_eq'
+      (KIsProof.instL_chk hE hK hS hL hJU hJn hls hΓ (.chkClassMem hk hT hD hTc hc))
+      (by rw [SModel.levelsVal_instL])
   | subConv _ => trivial
   | subCum _ _ _ _ _ => trivial
   | subPi => trivial
@@ -223,5 +280,9 @@ theorem Bidir.sInstL (hE : E.ClosedTypes) (hK : E.KTyped S k1) (hS : S.Stable)
   | subJoinI => trivial
   | subJoinL => trivial
   | subSing => trivial
+  | subRec => trivial
+  | subClassSet => trivial
+  | subClassVar => trivial
+  | subRef => trivial
 
 end Eigenius

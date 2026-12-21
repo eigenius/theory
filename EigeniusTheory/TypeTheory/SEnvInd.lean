@@ -337,11 +337,11 @@ theorem interp_closed_env {E : Env} {n : Nat} {cv : Name → (Nat → Nat) → Z
 /-- Whether a type with levels among the first `n` parameters is a proposition at a valuation of
 the levels is whether it is one at the valuation read through the parameters. -/
 theorem kisProp_params {E : Env} {n : Nat} (hE : E.ClosedTypes) (hK : E.KTyped E.rules true)
-    {A D : Term} {m : Level} (hA : Inf E E.rules n true [] A D) (hD : E.rules.DefEq D (sort m))
-    (hlw : A.LevelWF n) (lv : Nat → Nat) :
+    {A D : Term} {m : Level} (hA : Inf E E.rules n true [] A D)
+    (hD : E.TypeSort E.rules n true D m) (hlw : A.LevelWF n) (lv : Nat → Nat) :
     KIsProp E E.rules n true lv [] A ↔
       KIsProp E E.rules n true (ModelStructure.levelsVal lv (Level.params n)) [] A := by
-  have h := KIsProp.instL hE hK (Env.rules_stable E) (Env.rules_levelCompat E) (lv := lv)
+  have h := KIsProp.instL_obs hE hK (Env.rules_stable E) (Env.rules_levelCompat E) (lv := lv)
     (Level.params_wf n) .nil hA hD
   simpa [Term.instL_params hlw] using h
 
@@ -442,7 +442,7 @@ theorem famType_val (lv : Nat → Nat) (ρ : Nat → ZFSet.{u}) :
   have hK₀ := hKC₀.ktyped hW₀
   have hWH := IndDecl.withFamily_wf hW hKC
   have hKCH := IndDecl.withFamily_kchecked hKC
-  obtain ⟨Df, m, hFD, hDm, -⟩ := hKC.ind_inv.family
+  obtain ⟨Df, m, hFD, -⟩ := hKC.ind_inv.family
   obtain ⟨ℓF, hF⟩ := hKC.ind_inv.family.sound_sort hW₀.closedTypes E.rules_stable
     E.rules_levelCompat .empty
   have hFcl : d.familyType.Closed := (hF.closed hW₀.closedTypes).1
@@ -630,7 +630,7 @@ noncomputable def ctorData (hω : ZFSet.omega ∈ V 0) : EnvData V hV hVV (d.cto
         (hKC₂.sortJoin hW₂) hagree (fun _ ↦ rfl) hcK ⟨w, hw, hmem, hpw⟩
       -- the valuation of the levels
       have hcK₂ := hK₂ _ _ _ (IndDecl.ctorEnv_type?_ctor hfresh' hdist hk)
-      obtain ⟨Dc, mc, hcinf, hcD, -⟩ := hcK₂
+      obtain ⟨Dc, mc, hcinf, hcD⟩ := hcK₂
       obtain ⟨m, hm⟩ := hcK.sound_sort hWH.closedTypes (Env.rules_stable _)
         (Env.rules_levelCompat _) .empty
       have hclw := hm.levelWF.1

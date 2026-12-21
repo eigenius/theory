@@ -130,6 +130,28 @@ variable {E : Env} {S : RuleSet} {U : Nat}
 
 /-- Weakening (`lem:mltt-substitution` (1)): a judgment holds in its context with a type `B` of
 the part `Γ₁` below depth `k` inserted at that depth, with the indices adjusted. -/
+theorem Ctx.InsertAt.recTel {B : Term} {Γ₁ : Ctx} :
+    ∀ (fs : List (Name × Term)) {k : Nat} {Γ Γ' : Ctx}, Ctx.InsertAt B Γ₁ k Γ Γ' →
+      Ctx.InsertAt B Γ₁ (k + fs.length) (Term.recTel fs ++ Γ)
+        (Term.recTel (Term.liftRec 1 fs k) ++ Γ')
+  | [], _, _, _, hW => hW
+  | (_, A) :: fs, k, Γ, Γ', hW => by
+    simp only [Term.recTel, Term.liftRec, List.append_assoc, List.singleton_append,
+      List.length_cons]
+    have h := Ctx.InsertAt.recTel fs (Ctx.InsertAt.succ (A := A) hW)
+    rwa [show k + 1 + fs.length = k + (fs.length + 1) by omega] at h
+
+theorem Ctx.SubstAt.recTel {a A₀ : Term} {Γ₁ : Ctx} :
+    ∀ (fs : List (Name × Term)) {k : Nat} {Γ Γ' : Ctx}, Ctx.SubstAt a A₀ Γ₁ k Γ Γ' →
+      Ctx.SubstAt a A₀ Γ₁ (k + fs.length) (Term.recTel fs ++ Γ)
+        (Term.recTel (Term.instRec a fs k) ++ Γ')
+  | [], _, _, _, hW => hW
+  | (_, A) :: fs, k, Γ, Γ', hW => by
+    simp only [Term.recTel, Term.instRec, List.append_assoc, List.singleton_append,
+      List.length_cons]
+    have h := Ctx.SubstAt.recTel fs (Ctx.SubstAt.succ (C := A) hW)
+    rwa [show k + 1 + fs.length = k + (fs.length + 1) by omega] at h
+
 theorem Derivable.weakenAt (hE : E.ClosedTypes) {j : Judgment} (h : Derivable E S U j) :
     ∀ {B : Term} {Γ₁ : Ctx} {ℓ : Level} {k : Nat} {Γ' : Ctx}, Ctx.InsertAt B Γ₁ k j.ctxOf Γ' →
     HasType E S U Γ₁ B (Term.sort ℓ) → Derivable E S U (j.weakenTo k Γ') := by
@@ -229,13 +251,96 @@ theorem Derivable.weakenAt (hE : E.ClosedTypes) {j : Judgment} (h : Derivable E 
     intro B Γ₁ ℓ k Γ' hW hB
     exact .subJoinI hj (ih₁ hW hB) (ih₂ hW hB)
       (hT.imp (congrArg fun x : Term ↦ x.liftN 1 k) (congrArg fun x : Term ↦ x.liftN 1 k))
-  | subJoinL hj _ _ hB' hc _ _ ih₁ ih₂ ih₃ ih₄ =>
+  | subJoinL hj _ _ hB' _ _ ih₁ ih₂ ih₃ ih₄ =>
     intro B Γ₁ ℓ k Γ' hW hB
-    exact .subJoinL hj (ih₁ hW hB) (ih₂ hW hB) (hB'.liftN_mkApp_const 1 k) hc (ih₃ hW hB)
-      (ih₄ hW hB)
-  | subSing hs _ _ hB' hc _ ih₁ ih₂ ih₃ =>
+    exact .subJoinL hj (ih₁ hW hB) (ih₂ hW hB) (hB'.liftN 1 k) (ih₃ hW hB) (ih₄ hW hB)
+  | subSing hs _ _ hB' _ ih₁ ih₂ ih₃ =>
     intro B Γ₁ ℓ k Γ' hW hB
-    exact .subSing hs (ih₁ hW hB) (ih₂ hW hB) (hB'.liftN_mkApp_const 1 k) hc (ih₃ hW hB)
+    exact .subSing hs (ih₁ hW hB) (ih₂ hW hB) (hB'.liftN 1 k) (ih₃ hW hB)
+  | recEmptyF _ hw ih =>
+    intro B Γ₁ ℓ k Γ' hW hB
+    exact .recEmptyF (ih hW hB) hw
+  | recConsF _ hu _ hR hmem ih₁ ih₂ =>
+    intro B Γ₁ ℓ k Γ' hW hB
+    exact .recConsF (ih₁ hW hB) hu (ih₂ (.succ hW) hB) (hR.liftN 1 (k + 1))
+      (by rwa [recLabels_liftN])
+  | rvalEmpty _ hw ih =>
+    intro B Γ₁ ℓ k Γ' hW hB
+    exact .rvalEmpty (ih hW hB) hw
+  | rvalConsHit _ _ _ ih₁ ih₂ ih₃ =>
+    intro B Γ₁ ℓ k Γ' hW hB
+    have hr := ih₂ hW hB
+    dsimp only [Judgment.weakenTo] at hr
+    rw [liftN_inst_hi] at hr
+    exact .rvalConsHit (ih₁ hW hB) hr (ih₃ hW hB)
+  | rvalConsExtra _ _ hu _ hR hmem ih₁ ih₂ ih₃ =>
+    intro B Γ₁ ℓ k Γ' hW hB
+    exact .rvalConsExtra (ih₁ hW hB) (ih₂ hW hB) hu (ih₃ hW hB) (hR.liftN 1 k)
+      (by rwa [recLabels_liftN])
+  | @recE Γ r R A l w _ hR hf ih =>
+    intro B Γ₁ ℓ k Γ' hW hB
+    have hf' : recFieldType? (r.liftN 1 k) l (R.liftN 1 k) = some (A.liftN 1 k) := by
+      rw [recFieldType?_liftN, hf]; rfl
+    exact .recE (ih hW hB) (hR.liftN 1 k) hf'
+  | @subRec Γ w w' fs fs' _ _ hw hsub _ ih₁ ih₂ ih₃ =>
+    intro B Γ₁ ℓ k Γ' hW hB
+    have h₁ := ih₁ hW hB
+    have h₂ := ih₂ hW hB
+    dsimp only [Judgment.weakenTo] at h₁ h₂ ⊢
+    simp only [liftN_mkRecTy] at h₁ h₂ ⊢
+    refine .subRec h₁ h₂ hw ?_ ?_
+    · intro j l A' hj
+      rw [liftRec_getElem?, Option.map_eq_some_iff] at hj
+      obtain ⟨⟨l₀, A₀⟩, hj₀, heq⟩ := hj
+      simp only [Prod.mk.injEq] at heq
+      obtain ⟨rfl, rfl⟩ := heq
+      rw [liftRec_labels]
+      exact hsub j l₀ A₀ hj₀
+    · intro j l A' i A hj hi
+      rw [liftRec_getElem?, Option.map_eq_some_iff] at hj hi
+      obtain ⟨⟨l', A'₀⟩, hj₀, heq'⟩ := hj
+      obtain ⟨⟨l₀, A₀⟩, hi₀, heq⟩ := hi
+      simp only [Prod.mk.injEq] at heq' heq
+      obtain ⟨rfl, rfl⟩ := heq'
+      obtain ⟨rfl, rfl⟩ := heq
+      have hW' := Ctx.InsertAt.recTel fs hW
+      have hih := ih₃ j l₀ A'₀ i A₀ hj₀ hi₀ hW' hB
+      dsimp only [Judgment.weakenTo] at hih
+      have hile : i < fs.length := (List.getElem?_eq_some_iff.1 hi₀).1
+      have hleft : (A₀.liftN (fs.length - i) 0).liftN 1 (k + fs.length) =
+          (A₀.liftN 1 (k + i)).liftN ((liftRec 1 fs k).length - i) 0 := by
+        rw [liftRec_length]
+        have h1 : k + fs.length = (fs.length - i) + (k + i) := by omega
+        rw [h1]
+        exact (liftN'_comm A₀ 1 (fs.length - i) (k + i) 0 (Nat.zero_le _)).symm
+      have hsubm : ∀ m < j, ∃ l, (fs'.map Prod.fst)[m]? = some l ∧ l ∈ fs.map Prod.fst := by
+        intro m hm
+        have hlt : m < fs'.length := Nat.lt_trans hm (List.getElem?_eq_some_iff.1 hj₀).1
+        refine ⟨(fs'[m]).1, by simp [hlt], hsub m _ _ (List.getElem?_eq_getElem hlt)⟩
+      have hright : (A'₀.rename (embedRen (fs.map Prod.fst) (fs'.map Prod.fst) j)).liftN 1
+            (k + fs.length) =
+          (A'₀.liftN 1 (k + j)).rename
+            (embedRen ((liftRec 1 fs k).map Prod.fst) ((liftRec 1 fs' k).map Prod.fst) j) := by
+        rw [liftRec_labels, liftRec_labels]
+        simpa [List.length_map] using
+          liftN_rename_embedRen (ls := fs.map Prod.fst) (ls' := fs'.map Prod.fst) A'₀ hsubm
+      rw [hleft, hright] at hih
+      exact hih
+  | classMem _ hc ih =>
+    intro B Γ₁ ℓ k Γ' hW hB
+    exact .classMem (ih hW hB) hc
+  | subClassSet _ hc ih =>
+    intro B Γ₁ ℓ k Γ' hW hB
+    exact .subClassSet (ih hW hB) hc
+  | subClassVar hc _ ih =>
+    intro B Γ₁ ℓ k Γ' hW hB
+    exact .subClassVar hc (ih hW hB)
+  | subRef hr hl hl' hR hR' hcs hcs' hC hC' _ _ _ hanc ih₁ ih₂ ih₃ =>
+    intro B Γ₁ ℓ k Γ' hW hB
+    dsimp only [Judgment.weakenTo]
+    simp only [liftN_mkRefs]
+    exact .subRef hr hl hl' (hR.liftN 1 k) (hR'.liftN 1 k) hcs hcs' hC hC'
+      (ih₁ hW hB) (ih₂ hW hB) (ih₃ hW hB) hanc
 
 /-- Weakening by one type at the top of the context. -/
 theorem HasType.weaken₀ (hE : E.ClosedTypes) {Γ : Ctx} {a A B : Term} {ℓ : Level}
@@ -399,13 +504,96 @@ theorem Derivable.substAt (hE : E.ClosedTypes) {j : Judgment} (h : Derivable E S
     intro a A Γ₁ k Γ' hW ha
     exact .subJoinI hj (ih₁ hW ha) (ih₂ hW ha)
       (hT.imp (congrArg fun x : Term ↦ x.inst a k) (congrArg fun x : Term ↦ x.inst a k))
-  | subJoinL hj _ _ hB hc _ _ ih₁ ih₂ ih₃ ih₄ =>
+  | subJoinL hj _ _ hB _ _ ih₁ ih₂ ih₃ ih₄ =>
     intro a A Γ₁ k Γ' hW ha
-    exact .subJoinL hj (ih₁ hW ha) (ih₂ hW ha) (hB.inst_mkApp_const a k) hc (ih₃ hW ha)
-      (ih₄ hW ha)
-  | subSing hs _ _ hB hc _ ih₁ ih₂ ih₃ =>
+    exact .subJoinL hj (ih₁ hW ha) (ih₂ hW ha) (hB.inst a k) (ih₃ hW ha) (ih₄ hW ha)
+  | subSing hs _ _ hB _ ih₁ ih₂ ih₃ =>
     intro a A Γ₁ k Γ' hW ha
-    exact .subSing hs (ih₁ hW ha) (ih₂ hW ha) (hB.inst_mkApp_const a k) hc (ih₃ hW ha)
+    exact .subSing hs (ih₁ hW ha) (ih₂ hW ha) (hB.inst a k) (ih₃ hW ha)
+  | recEmptyF _ hw ih =>
+    intro a A Γ₁ k Γ' hW ha
+    exact .recEmptyF (ih hW ha) hw
+  | recConsF _ hu _ hR hmem ih₁ ih₂ =>
+    intro a A Γ₁ k Γ' hW ha
+    exact .recConsF (ih₁ hW ha) hu (ih₂ (.succ hW) ha) (hR.inst a (k + 1))
+      (by rwa [hR.recLabels_inst])
+  | rvalEmpty _ hw ih =>
+    intro a A Γ₁ k Γ' hW ha
+    exact .rvalEmpty (ih hW ha) hw
+  | rvalConsHit _ _ _ ih₁ ih₂ ih₃ =>
+    intro a A Γ₁ k Γ' hW ha
+    have hr := ih₂ hW ha
+    dsimp only [Judgment.substTo] at hr
+    rw [inst0_inst_hi] at hr
+    exact .rvalConsHit (ih₁ hW ha) hr (ih₃ hW ha)
+  | rvalConsExtra _ _ hu _ hR hmem ih₁ ih₂ ih₃ =>
+    intro a A Γ₁ k Γ' hW ha
+    exact .rvalConsExtra (ih₁ hW ha) (ih₂ hW ha) hu (ih₃ hW ha) (hR.inst a k)
+      (by rwa [hR.recLabels_inst])
+  | @recE Γ r R A l w _ hR hf ih =>
+    intro a A₁ Γ₁ k Γ' hW ha
+    have hf' : recFieldType? (r.inst a k) l (R.inst a k) = some (A.inst a k) := by
+      rw [recFieldType?_inst _ _ _ hR, hf]; rfl
+    exact .recE (ih hW ha) (hR.inst a k) hf'
+  | @subRec Γ w w' fs fs' _ _ hw hsub _ ih₁ ih₂ ih₃ =>
+    intro a A₀ Γ₁ k Γ' hW ha
+    have h₁ := ih₁ hW ha
+    have h₂ := ih₂ hW ha
+    dsimp only [Judgment.substTo] at h₁ h₂ ⊢
+    simp only [inst_mkRecTy] at h₁ h₂ ⊢
+    refine .subRec h₁ h₂ hw ?_ ?_
+    · intro j l A' hj
+      rw [instRec_getElem?, Option.map_eq_some_iff] at hj
+      obtain ⟨⟨l₀, A'₀⟩, hj₀, heq⟩ := hj
+      simp only [Prod.mk.injEq] at heq
+      obtain ⟨rfl, rfl⟩ := heq
+      rw [instRec_labels]
+      exact hsub j l₀ A'₀ hj₀
+    · intro j l A' i A hj hi
+      rw [instRec_getElem?, Option.map_eq_some_iff] at hj hi
+      obtain ⟨⟨l', A'₀⟩, hj₀, heq'⟩ := hj
+      obtain ⟨⟨l₀, A₀'⟩, hi₀, heq⟩ := hi
+      simp only [Prod.mk.injEq] at heq' heq
+      obtain ⟨rfl, rfl⟩ := heq'
+      obtain ⟨rfl, rfl⟩ := heq
+      have hW' := Ctx.SubstAt.recTel fs hW
+      have hih := ih₃ j l₀ A'₀ i A₀' hj₀ hi₀ hW' ha
+      dsimp only [Judgment.substTo] at hih
+      have hile : i < fs.length := (List.getElem?_eq_some_iff.1 hi₀).1
+      have hleft : (A₀'.liftN (fs.length - i) 0).inst a (k + fs.length) =
+          (A₀'.inst a (k + i)).liftN ((instRec a fs k).length - i) 0 := by
+        rw [instRec_length]
+        have h1 : k + fs.length = (fs.length - i) + (k + i) := by omega
+        rw [h1]
+        exact (liftN_instN_lo (fs.length - i) A₀' a (k + i) 0 (Nat.zero_le _)).symm
+      have hsubm : ∀ m < j, ∃ l, (fs'.map Prod.fst)[m]? = some l ∧ l ∈ fs.map Prod.fst := by
+        intro m hm
+        have hlt : m < fs'.length := Nat.lt_trans hm (List.getElem?_eq_some_iff.1 hj₀).1
+        refine ⟨(fs'[m]).1, by simp [hlt], hsub m _ _ (List.getElem?_eq_getElem hlt)⟩
+      have hright : (A'₀.rename (embedRen (fs.map Prod.fst) (fs'.map Prod.fst) j)).inst a
+            (k + fs.length) =
+          (A'₀.inst a (k + j)).rename
+            (embedRen ((instRec a fs k).map Prod.fst) ((instRec a fs' k).map Prod.fst) j) := by
+        rw [instRec_labels, instRec_labels]
+        simpa [List.length_map] using
+          inst_rename_embedRen (ls := fs.map Prod.fst) (ls' := fs'.map Prod.fst) hsubm A'₀ a k
+      rw [hleft, hright] at hih
+      exact hih
+  | classMem _ hc ih =>
+    intro a A Γ₁ k Γ' hW ha
+    exact .classMem (ih hW ha) hc
+  | subClassSet _ hc ih =>
+    intro a A Γ₁ k Γ' hW ha
+    exact .subClassSet (ih hW ha) hc
+  | subClassVar hc _ ih =>
+    intro a A Γ₁ k Γ' hW ha
+    exact .subClassVar hc (ih hW ha)
+  | subRef hr hl hl' hR hR' hcs hcs' hC hC' _ _ _ hanc ih₁ ih₂ ih₃ =>
+    intro a A Γ₁ k Γ' hW ha
+    dsimp only [Judgment.substTo]
+    simp only [inst_mkRefs]
+    exact .subRef hr hl hl' (hR.inst a k) (hR'.inst a k) hcs hcs' hC hC'
+      (ih₁ hW ha) (ih₂ hW ha) (ih₃ hW ha) hanc
 
 /-- Substitution for the innermost variable: from `Γ, x:A ⊢ b : B` and `Γ ⊢ a : A` follows
 `Γ ⊢ b[a/x] : B[a/x]`. -/

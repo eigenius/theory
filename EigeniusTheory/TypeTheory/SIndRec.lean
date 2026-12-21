@@ -241,7 +241,7 @@ theorem IndDecl.kyApp_proof_iff {E : Env} {U : Nat} (hE : E.ClosedTypes)
   refine ⟨Ty, hyθ, ?_⟩
   rw [KIsProof.iff_isProp hE hK hS hL hJ hWf'' (Inf.chk_self hyθ hTyK),
     KIsProp.iff_of_defEq hE hK hS hL hJ hWf'' hTyK h₄ (RuleSet.DefEq.of_erase_eq hye)]
-  obtain ⟨D₄, m₄, hD₄, -, -⟩ := h₄
+  obtain ⟨D₄, m₄, hD₄, -⟩ := h₄
   exact KIsProp.famApp_iff hE hK hS hL hDty hWf'' hD₄ (by simp [hidx'', hidx]; omega) lv
 
 /-- In the minor premise of a constructor, under induction hypotheses `ihs`, the constructor
@@ -324,7 +324,7 @@ theorem IndDecl.kctorApp_facts {E : Env} {U : Nat} (hE : E.ClosedTypes)
   have hTcK := Inf.valid hE hK hS hL hctx hctorInf
   rw [KIsProof.iff_isProp hE hK hS hL hJ hctx (Inf.chk_self hctorInf hTcK),
     KIsProp.iff_of_defEq hE hK hS hL hJ hctx hTcK hbodyK₃ (RuleSet.DefEq.of_erase_eq hTe)]
-  obtain ⟨D₄, m₄, hD₄, -, -⟩ := hbodyK₃
+  obtain ⟨D₄, m₄, hD₄, -⟩ := hbodyK₃
   exact KIsProp.famApp_iff hE hK hS hL hDty hctx hD₄ (by simp [hidxlen]; omega) lv
 
 namespace SModel
@@ -368,7 +368,7 @@ omit hKH hJU hJn hcv in
 /-- A type typed in `H` is a proposition in an extension `ER` with `U ≥ n` level parameters
 exactly when it is one in `H` at the valuation of the parameters. -/
 theorem KIsProp.transfer {Γ : Ctx} {X D : Term} {ℓ : Level} (hΓ : KWfCtx H H.rules n true Γ)
-    (h : Inf H H.rules n true Γ X D) (hD : H.rules.DefEq D (sort ℓ)) :
+    (h : Inf H H.rules n true Γ X D) (hD : H.TypeSort H.rules n true D ℓ) :
     KIsProp ER ER.rules U true lv Γ X ↔
       KIsProp H H.rules n true (ModelStructure.levelsVal lv (Level.params n)) Γ X := by
   have hSH : H.rules.Stable := Env.rules_stable H
@@ -382,11 +382,11 @@ theorem KIsProp.transfer {Γ : Ctx} {X D : Term} {ℓ : Level} (hΓ : KWfCtx H H
   have h' : Inf ER ER.rules n true Γ X D := Bidir.mono hT hR hG h
   have hΓ' : KWfCtx ER ER.rules n true Γ := KWfCtx.mono' hT hR hG hΓ
   have hls : ∀ l ∈ Level.params n, l.WF U := fun l hl ↦ (Level.params_wf n l hl).mono hnU
-  have := _root_.Eigenius.KIsProp.instL hER hKR hSR hLR (lv := lv) hls hΓ' h'
-    (RuleSet.DefEq.mono hR hD)
+  have := _root_.Eigenius.KIsProp.instL_obs hER hKR hSR hLR (lv := lv) hls hΓ' h'
+    (Env.TypeSort.mono hR hG hD)
   rw [Ctx.instL_params_of hΓlw, Term.instL_params hXlw] at this
   rw [this]
-  exact (KIsProp.env_iff hT hR hG hER hKR hSR hLR hΓ h hD).symm
+  exact (KIsProp.env_iff_sort hT hR hG hER hKR hSR hLR hΓ h hD).symm
 
 /-- A telescope well formed in `H` with `n` level parameters corresponds to itself read in an
 extension `ER` with `U ≥ n` level parameters. -/
@@ -398,7 +398,7 @@ theorem teleCorr_transfer {Γ : Ctx} {ρ : Nat → M.Val} :
   | A :: Θ, h => by
     cases h with
     | cons hΘ hA =>
-      obtain ⟨D, m, hAD, hDm, -⟩ := hA
+      obtain ⟨D, m, hAD, hDm⟩ := hA
       exact ⟨teleCorr_transfer hΘ,
         fun vs _ ↦ interp_transfer hEH hKH hER hKR hT hR hG hJU hJn hnU hcv lv hΘ
           (Inf.chk_self hAD (Inf.valid hEH hKH (Env.rules_stable H) (Env.rules_levelCompat H) hΘ
@@ -906,7 +906,7 @@ theorem teleVals_ihTypesFrom {ER : Env} {U : Nat} {cvR : Name → (Nat → Nat) 
     have hIH' := hIH rest.length (by omega) hai'
     rw [show A.length - 1 - rest.length = nl by omega] at hIH'
     obtain ⟨W, hW, hmem, hpW⟩ := hIH'
-    obtain ⟨D₀, m₀, hD₀, hDm₀, -⟩ := hih₀'
+    obtain ⟨D₀, m₀, hD₀, hDm₀⟩ := hih₀'
     have hval : (𝕄).interp ER ER.rules U true cvR lv
         (ihsT ++ (liftTele (k₀ + 1) 0 (d.argTypes A) ++ Δ₁ ++ d.params))
         (IndDecl.ihType (k₀ + 1) Θ idx nl rest.length ihsT.length)
@@ -920,8 +920,8 @@ theorem teleVals_ihTypesFrom {ER : Env} {U : Nat} {cvR : Name → (Nat → Nat) 
       intro hp'
       refine hpW ?_
       rw [hT] at hp'
-      have := (SModel.KIsProp.weakenMid' hE hK hS hL (lv := lv) (Θ := []) ihsT hbase hΓ hD₀
-        hDm₀).mpr
+      have := (SModel.KIsProp.weakenMid_obs' hE hK hS hL (lv := lv) (Θ := []) ihsT hbase hΓ hD₀
+        hDm₀.toObs).mpr
       exact this (by simpa using hp')
     refine ⟨⟨trivial, W, hval, hmem, hprop⟩, ?_⟩
     exact teleVals_ihTypesFrom hE hK hJ hv hargs hrec hΔ hmot hp hIH rest (nl + 1)
@@ -1316,7 +1316,7 @@ theorem ihType_mem (hEH : H.ClosedTypes) (hKH : H.KTyped H.rules true)
     unfold IndDecl.ihType
     simpa [List.append_assoc] using hihK
   rw [hihT]
-  obtain ⟨hΘ''Γ, Db, mb, hbinf, hDb, hmb⟩ := KType.pis_inv hctxR hihK'
+  obtain ⟨hΘ''Γ, Db, mb, hbinf, hDb⟩ := KType.pis_inv hctxR hihK'
   have hcorr := ihTele_corr V hV hVV hEH hKH hER hKR hT hR hG hJU hJn hJU hcvR hcv hp hposΘ hnd hΘH
     hΔ hΔR hctxR hΘR (ps := ps) hus hvs (lvR := lvR)
   have hTDR := (hcorr.teleDefined).2 hTDH
@@ -1413,7 +1413,7 @@ theorem ihType_mem (hEH : H.ClosedTypes) (hKH : H.KTyped H.rules true)
           (vs.getD p ∅) θs]) := by
       rw [SModel.interpList_append, hidxv, Option.bind_some]
       simp only [SModel.interpList, hy, Option.bind_some, Option.map_some]
-    rw [SModel.interp_bvarApp_of_type hER hKR hJU lvR hΘ''Γ hρθ hmotpos ⟨Db, mb, hbinf, hDb, hmb⟩
+    rw [SModel.interp_bvarApp_of_type hER hKR hJU lvR hΘ''Γ hρθ hmotpos ⟨Db, mb, hbinf, hDb⟩
       hvals, SModel.appList_eq_appVals, List.reverse_append, List.reverse_singleton,
       List.singleton_append]
     congr 1

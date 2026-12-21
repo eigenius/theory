@@ -29,10 +29,10 @@ variable {E : Env} {S : RuleSet} {U : Nat} {k1 : Bool}
 /-! ### Inversion -/
 
 theorem Inf.lam_inv {Γ : Ctx} {A b T : Term} (h : Inf E S U k1 Γ (lam A b) T) :
-    ∃ B C ℓ, T = pi A B ∧ Inf E S U k1 Γ A C ∧ S.DefEq C (Term.sort ℓ) ∧ ℓ.WF U ∧
+    ∃ B C ℓ, T = pi A B ∧ Inf E S U k1 Γ A C ∧ E.TypeSort S U k1 C ℓ ∧
       Inf E S U k1 (A :: Γ) b B := by
   cases h with
-  | infLam hA hC hℓ hb => exact ⟨_, _, _, rfl, hA, hC, hℓ, hb⟩
+  | infLam hA hC hb => exact ⟨_, _, _, rfl, hA, hC, hb⟩
 
 theorem Inf.const_inv {Γ : Ctx} {c : Name} {ls : List Level} {T : Term}
     (h : Inf E S U k1 Γ (Term.const c ls) T) :

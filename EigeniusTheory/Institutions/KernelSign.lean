@@ -107,6 +107,82 @@ theorem mapC_instL (hnat : ∀ c ls ls', σ c (ls.map (Level.inst ls')) = (σ c 
     (t : Term) (ls : List Level) : (t.instL ls).mapC σ = (t.mapC σ).instL ls := by
   induction t <;> simp_all [instL, mapC]
 
+/-- With closed images, `σ̂` commutes with de Bruijn renaming. -/
+theorem mapC_rename (hσ : ∀ c ls, (σ c ls).Closed) (r : Nat → Nat) (t : Term) :
+    (t.rename r).mapC σ = (t.mapC σ).rename r := by
+  induction t generalizing r with
+  | const c ls => exact ((hσ c ls).rename_eq r).symm
+  | _ => simp_all [rename, mapC]
+
+/-- With closed images, `σ̂` commutes with simultaneous list instantiation. -/
+theorem mapC_instList (hσ : ∀ c ls, (σ c ls).Closed) (es : List Term) (t : Term) :
+    (t.instList es).mapC σ = (t.mapC σ).instList (es.map (mapC σ)) := by
+  induction es generalizing t with
+  | nil => rfl
+  | cons e es ih =>
+    simp only [instList, List.map_cons, ih, mapC_inst hσ, List.length_map]
+
+/-- `σ̂` preserves the field labels of a record type. -/
+theorem IsRecTy.recLabels_mapC {R : Term} {w : Level} (h : R.IsRecTy w) :
+    (Term.mapC σ R).recLabels = R.recLabels := by
+  induction h with
+  | empty _ => rfl
+  | cons _ _ _ _ _ ih => simp only [Term.mapC, recLabels, ih]
+
+/-- `σ̂` preserves the record-type shape predicate `IsRecTy`. -/
+theorem IsRecTy.mapC {R : Term} {w : Level} (h : R.IsRecTy w) : (Term.mapC σ R).IsRecTy w := by
+  induction h with
+  | empty w => exact .empty w
+  | cons l A R hR hfresh ih =>
+    exact .cons l (Term.mapC σ A) (Term.mapC σ R) ih (by rwa [hR.recLabels_mapC])
+
+/-- `σ̂` commutes with building a record type from a field list. -/
+theorem mapC_mkRecTy (w : Level) (fs : List (Name × Term)) :
+    (mkRecTy w fs).mapC σ = mkRecTy w (fs.map fun p ↦ (p.1, p.2.mapC σ)) := by
+  induction fs with
+  | nil => rfl
+  | cons p fs ih => simp only [mkRecTy, mapC, List.map_cons, ih]
+
+/-- `σ̂` commutes with `recTel`. -/
+theorem mapC_recTel (fs : List (Name × Term)) :
+    (recTel fs).map (mapC σ) = recTel (fs.map fun p ↦ (p.1, p.2.mapC σ)) := by
+  induction fs with
+  | nil => rfl
+  | cons p fs ih =>
+    simp only [recTel, List.map_append, List.map_cons, List.map_nil, ih]
+
+theorem IsRecTy.recFieldTypeAux_mapC (hσ : ∀ c ls, (σ c ls).Closed) {R : Term} {w : Level}
+    (hR : R.IsRecTy w) (r : Term) (l : Name) :
+    ∀ (es : List Term),
+      (recFieldTypeAux r l es R).map (Term.mapC σ) =
+        recFieldTypeAux (Term.mapC σ r) l (es.map (Term.mapC σ)) (Term.mapC σ R) := by
+  induction hR with
+  | empty w => intro _; rfl
+  | cons k A R' _ _ ih =>
+    intro es
+    simp only [recFieldTypeAux, Term.mapC]
+    by_cases h : k = l
+    · simp only [h, ↓reduceIte, Option.map_some, mapC_instList hσ]
+    · simp only [h, ↓reduceIte]
+      simpa only [List.map_append, List.map_cons, List.map_nil, Term.mapC]
+        using ih (es ++ [proj r k])
+
+/-- With closed images, `σ̂` commutes with `recFieldType?` on record types. -/
+theorem IsRecTy.recFieldType?_mapC (hσ : ∀ c ls, (σ c ls).Closed) {R : Term} {w : Level}
+    (hR : R.IsRecTy w) (r : Term) (l : Name) :
+    (recFieldType? r l R).map (Term.mapC σ) = recFieldType? (Term.mapC σ r) l (Term.mapC σ R) :=
+  hR.recFieldTypeAux_mapC hσ r l []
+
+/-- `σ̂` commutes with `mkRefs` when it fixes the refinement constant and every class in `cs`. -/
+theorem mapC_mkRefs {r : Name} {l : Level} {R : Term} {cs : List Name}
+    (hr : σ r [l] = const r [l]) (hcs : ∀ C ∈ cs, σ C [] = const C []) :
+    (mkRefs r l R cs).mapC σ = mkRefs r l (R.mapC σ) cs := by
+  induction cs with
+  | nil => rfl
+  | cons C cs ih =>
+    simp only [mkRefs, mkRef, mapC, hr, hcs C (List.mem_cons_self ..)]
+    rw [ih fun D hD ↦ hcs D (List.mem_cons_of_mem _ hD)]
+
 end Term
 
 /-- With images that respect equivalent levels, `σ̂` respects level equivalence. -/
@@ -235,6 +311,31 @@ theorem lookup {Γ : Ctx} {i : Nat} {A : Term} (h : Γ.Lookup i A) :
   | zero => rw [List.map_cons, Term.mapC_liftN σ.closed]; exact .zero
   | succ _ ih => rw [List.map_cons, Term.mapC_liftN σ.closed]; exact .succ ih
 
+/-- `σ̂` maps graph data of `E` to graph data of `E'`: it fixes the constants of a class
+system. -/
+theorem isData {D : Term} (h : E.IsData E.rules D) : E'.IsData E'.rules (D.mapC σ.map) := by
+  induction h with
+  | set hc ht =>
+    obtain ⟨k, hck, -⟩ := id hc
+    rw [Term.mapC_const, σ.kg _ hck]
+    exact .set (Env.KGData.mono σ.kgLe hc) (by rw [Env.type?_of_kgLe σ.kgLe hck]; exact ht)
+  | join hj =>
+    obtain ⟨k, hjk, -⟩ := id hj
+    simp only [Term.mkJoin, Term.mapC, σ.kg _ hjk]
+    exact .join (Env.KGJoin.mono σ.kgLe hj)
+  | ref hr =>
+    obtain ⟨k, hrk, -⟩ := id hr
+    simp only [Term.mkRef, Term.mapC, σ.kg _ hrk]
+    exact .ref (Env.KGRef.mono σ.kgLe hr)
+  | sing hs _ ih =>
+    obtain ⟨k, hsk, -⟩ := id hs
+    simp only [Term.mkSing, Term.mapC, σ.kg _ hsk]
+    exact .sing (Env.KGSing.mono σ.kgLe hs) ih
+  | recEmpty w => exact .recEmpty w
+  | recCons _ _ hR hl ihA ihR =>
+    simp only [Term.mapC]
+    exact .recCons ihA ihR hR.mapC (by rwa [hR.recLabels_mapC])
+
 end KSigMor
 
 /-- Lemma `thm:inst-translation`: a signature morphism maps every derivation of `E` to one of
@@ -304,22 +405,106 @@ theorem Derivable.mapC {E E' : Env} (σ : KSigMor E E') (hE' : E'.ClosedTypes) {
     simp only [Term.mkJoin, Term.mapC, σ.kg _ hjk]
     exact .subJoinI (Env.KGJoin.mono σ.kgLe hj) ih₁ ih₂
       (hT.imp (congrArg (Term.mapC σ.map)) (congrArg (Term.mapC σ.map)))
-  | subJoinL hj _ _ hB hc _ _ ih₁ ih₂ ih₃ ih₄ =>
+  | @subJoinL Γ T₁ T₂ B j l hj _ _ hB _ _ ih₁ ih₂ ih₃ ih₄ =>
     obtain ⟨k, hjk, -⟩ := id hj
-    obtain ⟨k', hck, -⟩ := id hc
-    have hB' := σ.defEq hB
-    rw [Term.mapC_mkApp, Term.mapC_const, σ.kg _ hck] at hB'
+    have hB' : E'.IsJoinTarget E'.rules (B.mapC σ.map) := by
+      cases hB with
+      | mk hdeq hD => exact .mk (σ.defEq hdeq) (σ.isData hD)
     dsimp only [Judgment.mapC]
     simp only [Term.mkJoin, Term.mapC, σ.kg _ hjk]
-    exact .subJoinL (Env.KGJoin.mono σ.kgLe hj) ih₁ ih₂ hB' (Env.KGConst.mono σ.kgLe hc) ih₃ ih₄
-  | subSing hs _ _ hB hc _ ih₁ ih₂ ih₃ =>
+    exact .subJoinL (Env.KGJoin.mono σ.kgLe hj) ih₁ ih₂ hB' ih₃ ih₄
+  | @subSing Γ T a B s l hs _ _ hB _ ih₁ ih₂ ih₃ =>
     obtain ⟨k, hsk, -⟩ := id hs
-    obtain ⟨k', hck, -⟩ := id hc
-    have hB' := σ.defEq hB
-    rw [Term.mapC_mkApp, Term.mapC_const, σ.kg _ hck] at hB'
+    have hB' : E'.IsGraphType E'.rules (B.mapC σ.map) := by
+      cases hB with
+      | kgConst hdeq hc =>
+        obtain ⟨k', hck, -⟩ := id hc
+        have hdeq' := σ.defEq hdeq
+        rw [Term.mapC_mkApp, Term.mapC_const, σ.kg _ hck] at hdeq'
+        exact .kgConst hdeq' (Env.KGConst.mono σ.kgLe hc)
+      | recTy hdeq hR => exact .recTy (σ.defEq hdeq) hR.mapC
     dsimp only [Judgment.mapC]
     simp only [Term.mkSing, Term.mapC, σ.kg _ hsk]
-    exact .subSing (Env.KGSing.mono σ.kgLe hs) ih₁ ih₂ hB' (Env.KGConst.mono σ.kgLe hc) ih₃
+    exact .subSing (Env.KGSing.mono σ.kgLe hs) ih₁ ih₂ hB' ih₃
+  | recEmptyF _ hw ih => exact .recEmptyF ih hw
+  | recConsF _ hu _ hR hfresh ihA ihR =>
+    exact .recConsF ihA hu ihR hR.mapC (by rwa [hR.recLabels_mapC])
+  | rvalEmpty _ hw ih => exact .rvalEmpty ih hw
+  | rvalConsHit _ _ _ iha ihr ihR =>
+    dsimp only [Judgment.mapC] at ihr
+    rw [Term.mapC_inst σ.closed] at ihr
+    exact .rvalConsHit iha ihr ihR
+  | rvalConsExtra _ _ hu _ hR hfresh iha ihT ihr =>
+    exact .rvalConsExtra iha ihT hu ihr hR.mapC (by rwa [hR.recLabels_mapC])
+  | @recE Γ r R A l w _ hR hft ihr =>
+    have hft' : Term.recFieldType? (r.mapC σ.map) l (R.mapC σ.map) = some (A.mapC σ.map) := by
+      rw [← hR.recFieldType?_mapC σ.closed, hft]; rfl
+    exact .recE ihr hR.mapC hft'
+  | @subRec Γ w w' fs fs' _ _ hw hsub _ ihR ihR' ihf =>
+    let fs₁ := fs.map fun p ↦ (p.1, p.2.mapC σ.map)
+    let fs₁' := fs'.map fun p ↦ (p.1, p.2.mapC σ.map)
+    have hmap1 : fs₁.map Prod.fst = fs.map Prod.fst := by
+      simp only [fs₁, List.map_map]; rfl
+    have hmap2 : fs₁'.map Prod.fst = fs'.map Prod.fst := by
+      simp only [fs₁', List.map_map]; rfl
+    dsimp only [Judgment.mapC] at ihR ihR' ⊢
+    simp only [Term.mapC_mkRecTy] at ihR ihR' ⊢
+    refine .subRec ihR ihR' hw (fun j l A' hj ↦ ?_) (fun j l A' i A hj hi ↦ ?_)
+    · rw [List.getElem?_map] at hj
+      cases h : fs'[j]? with
+      | none => simp only [h, Option.map_none] at hj; cases hj
+      | some p =>
+        rcases p with ⟨l₀, A₀⟩
+        simp only [h, Option.map_some, Option.some.injEq, Prod.mk.injEq] at hj
+        rcases hj with ⟨rfl, rfl⟩
+        rw [hmap1]; exact hsub j l₀ A₀ h
+    · rw [List.getElem?_map] at hj hi
+      cases h1 : fs'[j]? with
+      | none => simp only [h1, Option.map_none] at hj; cases hj
+      | some p' =>
+        cases h2 : fs[i]? with
+        | none => simp only [h2, Option.map_none] at hi; cases hi
+        | some p =>
+          rcases p' with ⟨l₁', A₁'⟩
+          rcases p with ⟨l₁, A₁⟩
+          simp only [h1, h2, Option.map_some, Option.some.injEq, Prod.mk.injEq] at hj hi
+          rcases hj with ⟨rfl, rfl⟩
+          rcases hi with ⟨rfl, rfl⟩
+          have hsub' := ihf j l₁ A₁' i A₁ h1 h2
+          dsimp only [Judgment.mapC] at hsub'
+          rw [List.map_append, Term.mapC_recTel, Term.mapC_liftN σ.closed,
+            Term.mapC_rename σ.closed] at hsub'
+          simpa only [fs₁, fs₁', List.length_map, hmap1, hmap2] using hsub'
+  | classMem _ hC ih =>
+    obtain ⟨k, hCk, hclsk, -⟩ := id hC
+    dsimp only [Judgment.mapC, Term.mapC]
+    rw [σ.kg [] hCk, σ.kg [] hclsk]
+    exact .classMem ih (Env.KGClassCls.mono σ.kgLe hC)
+  | subClassSet _ hcls ih =>
+    obtain ⟨k, hclsk, -⟩ := id hcls
+    dsimp only [Judgment.mapC, Term.mapC]
+    rw [σ.kg [] hclsk]
+    exact .subClassSet ih (Env.KGCls.mono σ.kgLe hcls)
+  | subClassVar hce _ ih =>
+    obtain ⟨k, hclsk, hek, -⟩ := id hce
+    dsimp only [Judgment.mapC, Term.mapC] at ih ⊢
+    rw [σ.kg [] hclsk] at ih
+    rw [σ.kg [] hek]
+    exact .subClassVar (Env.KGClassEnt.mono σ.kgLe hce) ih
+  | @subRef Γ r l l' w w' R R' cs cs' hr hl hl' hR hR' hcs hcs' hin hin' _ _ _ hanc ihR ihR'
+      ihsub =>
+    obtain ⟨k, hrk, -⟩ := id hr
+    have hfix : ∀ C ∈ cs, σ.map C [] = Term.const C [] := fun C hC ↦ by
+      obtain ⟨k', hCk', -⟩ := id (hin C hC); exact σ.kg [] hCk'
+    have hfix' : ∀ C ∈ cs', σ.map C [] = Term.const C [] := fun C hC ↦ by
+      obtain ⟨k', hCk', -⟩ := id (hin' C hC); exact σ.kg [] hCk'
+    dsimp only [Judgment.mapC]
+    rw [Term.mapC_mkRefs (σ.kg [l] hrk) hfix, Term.mapC_mkRefs (σ.kg [l'] hrk) hfix']
+    exact .subRef (Env.KGRef.mono σ.kgLe hr) hl hl' hR.mapC hR'.mapC hcs hcs'
+      (fun C hC ↦ Env.KGClassIn.mono σ.kgLe (hin C hC))
+      (fun C hC ↦ Env.KGClassIn.mono σ.kgLe (hin' C hC))
+      ihR ihR' ihsub
+      (fun D' hD' ↦ let ⟨D, hD, ha⟩ := hanc D' hD'; ⟨D, hD, Env.KGAnc.mono σ.kgLe ha⟩)
 
 namespace KSigMor
 

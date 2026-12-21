@@ -230,80 +230,117 @@ theorem RuleSet.DefEq.le_of_sort_codomainSort {ℓ : Level} {T : Term} {v : Leve
 
 /-! ### Types that end in a graph type -/
 
-/-- A `Π`-telescope ending in a constant without rules applied to arguments, read off the syntax:
-the joins and singletons, and the types of the functions into them. -/
-inductive Term.DataTele (S : RuleSet) : Term → Prop
+/-- A `Π`-telescope ending in a graph type (a graph-type constant of a class system applied to
+arguments, or a record type), read off the syntax. -/
+inductive Term.DataTele (E : Env) (S : RuleSet) : Term → Prop
   | data {c : Name} {ls : List Level} {as : List Term} :
-      S.arity c = none → DataTele S (mkApp (.const c ls) as)
-  | pi {A B : Term} : DataTele S B → DataTele S (.pi A B)
+      E.KGConst S c → DataTele E S (mkApp (.const c ls) as)
+  | recTy {R : Term} {w : Level} : R.IsRecTy w → DataTele E S R
+  | pi {A B : Term} : DataTele E S B → DataTele E S (.pi A B)
 
 /-- `T` is definitionally equal to a `Π`-telescope ending in a graph type. Rules `Join-I` and
-`Sing-I` reach such types, which subsumption keeps, and no universe is one. -/
-def Term.EndsData (S : RuleSet) (T : Term) : Prop :=
-  ∃ T', S.DefEq T T' ∧ T'.DataTele S
+`Sing-I` reach such types, which subsumption keeps, and no universe or `Class` is one. -/
+def Term.EndsData (E : Env) (S : RuleSet) (T : Term) : Prop :=
+  ∃ T', S.DefEq T T' ∧ T'.DataTele E S
 
 namespace Term
 
-theorem DataTele.inst {a : Term} : ∀ {t : Term} {k : Nat}, t.DataTele S →
-    (t.inst a k).DataTele S
+theorem DataTele.inst {a : Term} : ∀ {t : Term} {k : Nat}, t.DataTele E S →
+    (t.inst a k).DataTele E S
   | _, k, .data (c := c) (ls := ls) (as := as) hc => by
     rw [mkApp_inst]
     exact .data hc
+  | _, k, .recTy hR => .recTy (hR.inst a k)
   | _, _, .pi h => .pi h.inst
 
-theorem DataTele.head {t : Term} (h : t.DataTele S) :
-    head? t = some .pi ∨ ∃ c, head? t = some (.const c) ∧ S.arity c = none := by
+theorem DataTele.head {t : Term} (h : t.DataTele E S) :
+    head? t = some .pi ∨ (∃ c, head? t = some (.const c) ∧ E.KGConst S c) ∨
+      (∃ hd, head? t = some hd ∧ (hd = .recEmpty ∨ ∃ l, hd = .recCons l)) := by
   cases h with
-  | data hc => exact Or.inr ⟨_, head?_mkApp_const _ _ _, hc⟩
+  | data hc => exact Or.inr (Or.inl ⟨_, head?_mkApp_const _ _ _, hc⟩)
+  | recTy hR => exact Or.inr (Or.inr (RuleSet.DefEq.head?_isRecTy hR))
   | pi _ => exact Or.inl rfl
 
 variable (hS : S.Stable) (hL : S.LevelCompat)
 include hS hL
 
-theorem EndsData.defEq {A B : Term} (h : A.EndsData S) (hAB : S.DefEq A B) : B.EndsData S :=
+theorem EndsData.defEq {A B : Term} (h : A.EndsData E S) (hAB : S.DefEq A B) : B.EndsData E S :=
   let ⟨T', hT, hT'⟩ := h
   ⟨T', hAB.symm.trans hS hL hT, hT'⟩
 
 omit hS hL in
 /-- No universe ends in a graph type. -/
-theorem EndsData.not_sort {ℓ : Level} : ¬ (sort ℓ).EndsData S := by
+theorem EndsData.not_sort {ℓ : Level} : ¬ (sort ℓ).EndsData E S := by
   rintro ⟨T', hT, hT'⟩
-  rcases hT'.head with h | ⟨c, h, hc⟩
+  rcases hT'.head with h | ⟨c, h, hc⟩ | ⟨hd, h, rfl | ⟨l, rfl⟩⟩
   · exact RuleSet.DefEq.ne_of_head_ne (hd := .sort) (hd' := .pi) rfl h nofun nofun nofun hT
   · exact RuleSet.DefEq.ne_of_head_ne (hd := .sort) (hd' := .const c) rfl h nofun nofun
-      (fun _ e ↦ by cases e; exact hc) hT
+      (fun _ e ↦ by cases e; exact hc.arity) hT
+  · exact RuleSet.DefEq.ne_of_head_ne (hd := .sort) (hd' := .recEmpty) rfl h nofun nofun nofun hT
+  · exact RuleSet.DefEq.ne_of_head_ne (hd := .sort) (hd' := .recCons l) rfl h nofun nofun nofun hT
 
 omit hS hL in
-theorem EndsData.pi_inv {A B : Term} (h : (pi A B).EndsData S) : B.EndsData S := by
+/-- `Class` does not end in a graph type. -/
+theorem EndsData.not_cls {cls : Name} (hcls : E.KGCls S cls) : ¬ (const cls []).EndsData E S := by
+  rintro ⟨T', hT, hT'⟩
+  rcases hT'.head with h | ⟨c, h, hc⟩ | ⟨hd, h, rfl | ⟨l, rfl⟩⟩
+  · exact RuleSet.DefEq.ne_of_head_ne (hd := .const cls) (hd' := .pi) rfl h nofun
+      (fun _ e ↦ by cases e; exact hcls.arity) nofun hT
+  · exact hc.ne_cls hcls (Head.const.inj (RuleSet.DefEq.head_eq hT rfl h
+      (fun _ e ↦ by cases e; exact hcls.arity) (fun _ e ↦ by cases e; exact hc.arity))).symm
+  · exact RuleSet.DefEq.ne_of_head_ne (hd := .const cls) (hd' := .recEmpty) rfl h nofun
+      (fun _ e ↦ by cases e; exact hcls.arity) nofun hT
+  · exact RuleSet.DefEq.ne_of_head_ne (hd := .const cls) (hd' := .recCons l) rfl h nofun
+      (fun _ e ↦ by cases e; exact hcls.arity) nofun hT
+
+omit hS hL in
+theorem EndsData.pi_inv {A B : Term} (h : (pi A B).EndsData E S) : B.EndsData E S := by
   obtain ⟨T', hT, hT'⟩ := h
   cases hT' with
   | data hc =>
-    exact absurd hT (RuleSet.DefEq.ne_of_head_ne rfl (head?_mkApp_const _ _ _) nofun nofun
-      (fun _ e ↦ by cases e; exact hc))
+    exact absurd hT (RuleSet.DefEq.ne_of_head_ne (hd := .pi) (hd' := .const _) rfl
+      (head?_mkApp_const _ _ _) nofun nofun (fun _ e ↦ by cases e; exact hc.arity))
+  | recTy hR =>
+    exact absurd hT.symm (RuleSet.DefEq.isRecTy_ne_former (hd := .pi) hR rfl nofun (fun _ ↦ nofun)
+      nofun)
   | pi hB => exact ⟨_, (RuleSet.DefEq.pi_inj hT).2, hB⟩
 
 omit hS hL in
+theorem EndsData.of_graphType {B : Term} (h : E.IsGraphType S B) : B.EndsData E S := by
+  cases h with
+  | kgConst hB hc => exact ⟨_, hB, .data hc⟩
+  | recTy hB hR => exact ⟨_, hB, .recTy hR⟩
+
+omit hS hL in
 theorem EndsData.of_mkApp {B : Term} {c : Name} {ls : List Level} {as : List Term}
-    (h : S.DefEq B (mkApp (const c ls) as)) (hc : S.arity c = none) : B.EndsData S :=
+    (h : S.DefEq B (mkApp (const c ls) as)) (hc : E.KGConst S c) : B.EndsData E S :=
   ⟨_, h, .data hc⟩
 
 omit hS hL in
-theorem EndsData.mkJoin {j : Name} {l : Level} {A B : Term} (hj : S.arity j = none) :
-    (mkJoin j l A B).EndsData S :=
-  ⟨_, RuleSet.DefEq.refl _, by rw [mkJoin_eq_mkApp]; exact .data hj⟩
+theorem EndsData.mkJoin {j : Name} {l : Level} {A B : Term} (hj : E.KGJoin S j) :
+    (mkJoin j l A B).EndsData E S :=
+  ⟨_, RuleSet.DefEq.refl _, by rw [mkJoin_eq_mkApp]; exact .data hj.kgConst⟩
 
 omit hS hL in
-theorem EndsData.mkSing {s : Name} {l : Level} {A a : Term} (hs : S.arity s = none) :
-    (mkSing s l A a).EndsData S :=
-  ⟨_, RuleSet.DefEq.refl _, by rw [mkSing_eq_mkApp]; exact .data hs⟩
+theorem EndsData.mkSing {s : Name} {l : Level} {A a : Term} (hs : E.KGSing S s) :
+    (mkSing s l A a).EndsData E S :=
+  ⟨_, RuleSet.DefEq.refl _, by rw [mkSing_eq_mkApp]; exact .data hs.kgConst⟩
 
 omit hS hL in
-theorem EndsData.pi {A B : Term} (h : B.EndsData S) : (pi A B).EndsData S :=
+theorem EndsData.mkRefs {r : Name} {l : Level} {R : Term} {cs : List Name} (hr : E.KGRef S r)
+    (hcs : cs ≠ []) : (mkRefs r l R cs).EndsData E S := by
+  cases cs with
+  | nil => exact absurd rfl hcs
+  | cons C cs =>
+    exact ⟨_, RuleSet.DefEq.refl _, by rw [Term.mkRefs, mkRef_eq_mkApp]; exact .data hr.kgConst⟩
+
+omit hS hL in
+theorem EndsData.pi {A B : Term} (h : B.EndsData E S) : (pi A B).EndsData E S :=
   let ⟨_, hT, hT'⟩ := h
   ⟨_, RuleSet.DefEq.pi (RuleSet.DefEq.refl A) hT, .pi hT'⟩
 
 omit hS hL in
-theorem EndsData.inst {B a : Term} {k : Nat} (h : B.EndsData S) : (B.inst a k).EndsData S :=
+theorem EndsData.inst {B a : Term} {k : Nat} (h : B.EndsData E S) : (B.inst a k).EndsData E S :=
   let ⟨_, hT, hT'⟩ := h
   ⟨_, RuleSet.DefEq.inst hT (RuleSet.DefEq.refl a) k, hT'.inst⟩
 
@@ -311,13 +348,83 @@ end Term
 
 /-! ### Subsumption raises the universe at the end of a telescope -/
 
+/-- A `Π`-telescope ending in `Class`. -/
+inductive Term.ClsTele (E : Env) (S : RuleSet) : Term → Prop
+  | cls {cls : Name} : E.KGCls S cls → ClsTele E S (.const cls [])
+  | pi {A B : Term} : ClsTele E S B → ClsTele E S (.pi A B)
+
+theorem Term.ClsTele.inst {a : Term} : ∀ {t : Term} {k : Nat}, t.ClsTele E S →
+    (t.inst a k).ClsTele E S
+  | _, _, .cls hc => .cls hc
+  | _, _, .pi h => .pi h.inst
+
+theorem Term.ClsTele.head {t : Term} (h : t.ClsTele E S) :
+    head? t = some .pi ∨ ∃ cls, head? t = some (.const cls) ∧ E.KGCls S cls := by
+  cases h with
+  | cls hc => exact Or.inr ⟨_, rfl, hc⟩
+  | pi _ => exact Or.inl rfl
+
+/-- `T` is definitionally equal to a `Π`-telescope ending in `Class`. -/
+def Term.EndsCls (E : Env) (S : RuleSet) (T : Term) : Prop :=
+  ∃ T', S.DefEq T T' ∧ T'.ClsTele E S
+
+theorem Term.EndsCls.defEq (hS : S.Stable) (hL : S.LevelCompat) {A B : Term}
+    (h : A.EndsCls E S) (hAB : S.DefEq A B) : B.EndsCls E S :=
+  let ⟨T', hT, hT'⟩ := h
+  ⟨T', hAB.symm.trans hS hL hT, hT'⟩
+
+theorem Term.EndsCls.not_sort {ℓ : Level} : ¬ (sort ℓ).EndsCls E S := by
+  rintro ⟨T', hT, hT'⟩
+  rcases hT'.head with h | ⟨cls, h, hc⟩
+  · exact RuleSet.DefEq.ne_of_head_ne (hd := .sort) (hd' := .pi) rfl h nofun nofun nofun hT
+  · exact RuleSet.DefEq.ne_of_head_ne (hd := .sort) (hd' := .const cls) rfl h nofun nofun
+      (fun _ e ↦ by cases e; exact hc.arity) hT
+
+theorem Term.EndsCls.pi {A B : Term} (h : B.EndsCls E S) : (pi A B).EndsCls E S :=
+  let ⟨_, hT, hT'⟩ := h
+  ⟨_, RuleSet.DefEq.pi (RuleSet.DefEq.refl A) hT, .pi hT'⟩
+
+theorem Term.EndsCls.pi_inv {A B : Term} (h : (Term.pi A B).EndsCls E S) : B.EndsCls E S := by
+  obtain ⟨T', hT, hT'⟩ := h
+  cases hT' with
+  | cls hc =>
+    exact absurd hT (RuleSet.DefEq.ne_of_head_ne (hd := .pi) (hd' := .const _) rfl rfl nofun nofun
+      (fun _ e ↦ by cases e; exact hc.arity))
+  | pi hB => exact ⟨_, (RuleSet.DefEq.pi_inj hT).2, hB⟩
+
+theorem Term.EndsCls.inst {B a : Term} {k : Nat} (h : B.EndsCls E S) : (B.inst a k).EndsCls E S :=
+  let ⟨_, hT, hT'⟩ := h
+  ⟨_, RuleSet.DefEq.inst hT (RuleSet.DefEq.refl a) k, hT'.inst⟩
+
+theorem HasType.mkRecTy_isRecTy {Γ : Ctx} {w : Level} :
+    ∀ {fs : List (Name × Term)} {T : Term},
+      HasType E S U Γ (Term.mkRecTy w fs) T → (Term.mkRecTy w fs).IsRecTy w
+  | [], _, _ => .empty w
+  | (l, A) :: fs, _, h => by
+    obtain ⟨_, _, _, _, hTail, hrec, hmem⟩ := HasType.recCons_inv h
+    exact .cons l A (Term.mkRecTy w fs) (HasType.mkRecTy_isRecTy hTail) hmem
+
+/-- `T` has a universe at or above `v` at the end of its `Π`-telescope, or ends in `Class` (with
+`v ≤ 1`), or ends in a graph type. -/
+def Term.CodomGe (E : Env) (S : RuleSet) (T : Term) (v : Level) : Prop :=
+  (∃ T' v', S.DefEq T T' ∧ T'.codomainSort = some v' ∧ v ≤ v') ∨
+  (T.EndsCls E S ∧ v ≤ .succ .zero) ∨
+  T.EndsData E S
+
+theorem Term.CodomGe.defEq (hS : S.Stable) (hL : S.LevelCompat) {A B : Term} {v : Level}
+    (h : A.CodomGe E S v) (hAB : S.DefEq A B) : B.CodomGe E S v := by
+  rcases h with ⟨T', v', hT, hv, hle⟩ | ⟨hc, hle⟩ | hd
+  · exact Or.inl ⟨T', v', hAB.symm.trans hS hL hT, hv, hle⟩
+  · exact Or.inr (Or.inl ⟨hc.defEq hS hL hAB, hle⟩)
+  · exact Or.inr (Or.inr (hd.defEq hS hL hAB))
+
 /-- The statement, by judgment shape: a type above one with a universe at the end of its
 telescope has a universe at or above it there, or ends in a graph type; and a type above one that
 ends in a graph type ends in one. -/
-def Judgment.CodomMotive (S : RuleSet) : Judgment → Prop
-  | .sub _ A B => (∀ {A' : Term} {v : Level}, S.DefEq A A' → A'.codomainSort = some v →
-      (∃ B' v', S.DefEq B B' ∧ B'.codomainSort = some v' ∧ v ≤ v') ∨ B.EndsData S) ∧
-      (A.EndsData S → B.EndsData S)
+def Judgment.CodomMotive (E : Env) (S : RuleSet) : Judgment → Prop
+  | .sub _ A B =>
+      (∀ {v : Level}, A.CodomGe E S v → B.CodomGe E S v) ∧
+      (A.EndsData E S → B.EndsData E S)
   | _ => True
 
 /-- A constant without rules applied to arguments has no universe at the end of a telescope. -/
@@ -334,71 +441,89 @@ theorem RuleSet.DefEq.mkApp_const_not_codom {c : Name} {ls : List Level} {as : L
 `S-Conv` and `S-Cum`, and `S-Π` passes to the codomain. The rules of the class systems lead
 into graph types, which every type above keeps. -/
 theorem Derivable.codomMotive (hS : S.Stable) (hL : S.LevelCompat) {j : Judgment}
-    (h : Derivable E S U j) : j.CodomMotive S := by
+    (h : Derivable E S U j) : j.CodomMotive E S := by
   induction h with
   | subConv hAB _ _ =>
-    refine ⟨fun {A'} {v} hA hv ↦ Or.inl ⟨A', v, hAB.symm.trans hS hL hA, hv, le_refl _⟩,
-      fun h ↦ h.defEq hS hL hAB⟩
+    exact ⟨fun h ↦ h.defEq hS hL hAB, fun h ↦ h.defEq hS hL hAB⟩
   | subCum _ hmn _ _ =>
-    refine ⟨fun {A'} {v} hA hv ↦ ?_, fun h ↦ absurd h Term.EndsData.not_sort⟩
-    rcases Term.codomainSort_eq_some hv with rfl | ⟨X, Y, rfl, -⟩
-    · exact Or.inl ⟨_, _, RuleSet.DefEq.refl _, rfl,
-        le_trans (RuleSet.DefEq.sort_inj hA).ge hmn.le⟩
-    · exact absurd hA (RuleSet.DefEq.ne_of_head_ne rfl rfl nofun nofun nofun)
+    refine ⟨fun {v} hA ↦ ?_, fun h ↦ absurd h Term.EndsData.not_sort⟩
+    rcases hA with ⟨A', v', hA, hv, hle⟩ | ⟨hc, -⟩ | hd
+    · rcases Term.codomainSort_eq_some hv with rfl | ⟨X, Y, rfl, -⟩
+      · exact Or.inl ⟨_, _, RuleSet.DefEq.refl _, rfl,
+          le_trans hle (le_trans (RuleSet.DefEq.sort_inj hA).ge hmn.le)⟩
+      · exact absurd hA (RuleSet.DefEq.ne_of_head_ne rfl rfl nofun nofun nofun)
+    · exact absurd hc Term.EndsCls.not_sort
+    · exact absurd hd Term.EndsData.not_sort
   | subTrans _ _ _ ih₁ _ ih₂ =>
-    refine ⟨fun {A'} {v} hA hv ↦ ?_, fun h ↦ ih₂.2 (ih₁.2 h)⟩
-    rcases ih₁.1 hA hv with ⟨M', v₁, hM, hM', hv₁⟩ | h
-    · rcases ih₂.1 hM hM' with ⟨B', v₂, hB, hB', hv₂⟩ | h
-      · exact Or.inl ⟨B', v₂, hB, hB', le_trans hv₁ hv₂⟩
-      · exact Or.inr h
-    · exact Or.inr (ih₂.2 h)
+    exact ⟨fun h ↦ ih₂.1 (ih₁.1 h), fun h ↦ ih₂.2 (ih₁.2 h)⟩
   | subPi _ _ _ _ ih₂ _ _ =>
-    refine ⟨fun {A''} {v} hA hv ↦ ?_, fun h ↦ (ih₂.2 h.pi_inv).pi⟩
-    rcases Term.codomainSort_eq_some hv with rfl | ⟨X, Y, rfl, hY⟩
-    · exact absurd hA (RuleSet.DefEq.ne_of_head_ne rfl rfl nofun nofun nofun)
-    · obtain ⟨-, hBY⟩ := RuleSet.DefEq.pi_inj hA
-      rcases ih₂.1 hBY hY with ⟨B'', v', hB'', hB''s, hvv'⟩ | h
+    refine ⟨fun {v} hA ↦ ?_, fun h ↦ (ih₂.2 h.pi_inv).pi⟩
+    rcases hA with ⟨A'', v', hA, hv, hle⟩ | ⟨hc, hle⟩ | hd
+    · rcases Term.codomainSort_eq_some hv with rfl | ⟨X, Y, rfl, hY⟩
+      · exact absurd hA (RuleSet.DefEq.ne_of_head_ne rfl rfl nofun nofun nofun)
+      · obtain ⟨-, hBY⟩ := RuleSet.DefEq.pi_inj hA
+        rcases ih₂.1 (Or.inl ⟨Y, v', hBY, hY, hle⟩) with
+          ⟨B'', v'', hB'', hB''s, hvv'⟩ | ⟨hc', hle'⟩ | hd
+        · exact Or.inl ⟨_, _, RuleSet.DefEq.pi (RuleSet.DefEq.refl _) hB'', hB''s, hvv'⟩
+        · exact Or.inr (Or.inl ⟨hc'.pi, hle'⟩)
+        · exact Or.inr (Or.inr hd.pi)
+    · rcases ih₂.1 (Or.inr (Or.inl ⟨hc.pi_inv, hle⟩)) with
+        ⟨B'', v'', hB'', hB''s, hvv'⟩ | ⟨hc', hle'⟩ | hd
       · exact Or.inl ⟨_, _, RuleSet.DefEq.pi (RuleSet.DefEq.refl _) hB'', hB''s, hvv'⟩
-      · exact Or.inr h.pi
+      · exact Or.inr (Or.inl ⟨hc'.pi, hle'⟩)
+      · exact Or.inr (Or.inr hd.pi)
+    · exact Or.inr (Or.inr (ih₂.2 hd.pi_inv).pi)
   | subClassEnt _ hC _ =>
-    refine ⟨fun {A'} {v} hA hv ↦ ?_,
-      fun _ ↦ Term.EndsData.of_mkApp (as := []) (RuleSet.DefEq.refl _) hC.arity_entity⟩
-    exact (RuleSet.DefEq.mkApp_const_not_codom (as := []) hC.arity_class hA hv).elim
+    exact ⟨fun _ ↦ Or.inr (Or.inr (Term.EndsData.of_mkApp (as := []) (RuleSet.DefEq.refl _)
+        hC.kgConst_entity)),
+      fun _ ↦ Term.EndsData.of_mkApp (as := []) (RuleSet.DefEq.refl _) hC.kgConst_entity⟩
   | subClassSub _ hC _ =>
-    refine ⟨fun {A'} {v} hA hv ↦ ?_,
-      fun _ ↦ Term.EndsData.of_mkApp (as := []) (RuleSet.DefEq.refl _) hC.arity_right⟩
-    exact (RuleSet.DefEq.mkApp_const_not_codom (as := []) hC.arity_left hA hv).elim
+    exact ⟨fun _ ↦ Or.inr (Or.inr (Term.EndsData.of_mkApp (as := []) (RuleSet.DefEq.refl _)
+        hC.kgConst_right)),
+      fun _ ↦ Term.EndsData.of_mkApp (as := []) (RuleSet.DefEq.refl _) hC.kgConst_right⟩
   | subJoinI hj _ _ _ _ _ =>
-    exact ⟨fun _ _ ↦ Or.inr (Term.EndsData.mkJoin hj.arity), fun _ ↦ Term.EndsData.mkJoin hj.arity⟩
-  | subJoinL hj _ _ hB hc _ _ _ _ _ _ =>
-    refine ⟨fun {A'} {v} hA hv ↦ ?_, fun _ ↦ Term.EndsData.of_mkApp hB hc.arity⟩
-    rw [Term.mkJoin_eq_mkApp] at hA
-    exact (RuleSet.DefEq.mkApp_const_not_codom hj.arity hA hv).elim
-  | subSing hs _ _ hB hc _ _ _ _ =>
-    refine ⟨fun {A'} {v} hA hv ↦ ?_, fun _ ↦ Term.EndsData.of_mkApp hB hc.arity⟩
-    rw [Term.mkSing_eq_mkApp] at hA
-    exact (RuleSet.DefEq.mkApp_const_not_codom hs.arity hA hv).elim
+    exact ⟨fun _ ↦ Or.inr (Or.inr (Term.EndsData.mkJoin hj)),
+      fun _ ↦ Term.EndsData.mkJoin hj⟩
+  | subJoinL _ _ _ hB _ _ _ _ _ _ =>
+    exact ⟨fun _ ↦ Or.inr (Or.inr (Term.EndsData.of_graphType hB.isGraphType)),
+      fun _ ↦ Term.EndsData.of_graphType hB.isGraphType⟩
+  | subSing _ _ _ hB _ _ _ _ =>
+    exact ⟨fun _ ↦ Or.inr (Or.inr (Term.EndsData.of_graphType hB)),
+      fun _ ↦ Term.EndsData.of_graphType hB⟩
+  | subRec _ hR' _ _ _ _ _ _ =>
+    have hrec := HasType.mkRecTy_isRecTy hR'
+    exact ⟨fun _ ↦ Or.inr (Or.inr ⟨_, RuleSet.DefEq.refl _, .recTy hrec⟩),
+      fun _ ↦ ⟨_, RuleSet.DefEq.refl _, .recTy hrec⟩⟩
+  | subClassSet _ hc _ =>
+    refine ⟨fun {v} hA ↦ ?_, fun hd ↦ absurd hd (Term.EndsData.not_cls hc)⟩
+    rcases hA with ⟨A', v', hA, hv, hle⟩ | ⟨_, hle⟩ | hd
+    · exact (RuleSet.DefEq.mkApp_const_not_codom (as := []) hc.arity hA hv).elim
+    · exact Or.inl ⟨_, _, RuleSet.DefEq.refl _, rfl, hle⟩
+    · exact absurd hd (Term.EndsData.not_cls hc)
+  | subClassVar hc _ _ =>
+    exact ⟨fun _ ↦ Or.inr (Or.inr (Term.EndsData.of_mkApp (as := []) (RuleSet.DefEq.refl _)
+        hc.kgConst_entity)),
+      fun _ ↦ Term.EndsData.of_mkApp (as := []) (RuleSet.DefEq.refl _) hc.kgConst_entity⟩
+  | subRef hr _ _ _ _ _ hcs' _ _ _ _ _ _ _ _ _ =>
+    exact ⟨fun _ ↦ Or.inr (Or.inr (Term.EndsData.mkRefs hr hcs')),
+      fun _ ↦ Term.EndsData.mkRefs hr hcs'⟩
   | _ => trivial
 
-theorem Sub.codomainSort_le (hS : S.Stable) (hL : S.LevelCompat) {Γ : Ctx} {A B : Term}
-    (h : Sub E S U Γ A B) {A' : Term} {v : Level} (hA : S.DefEq A A')
-    (hv : A'.codomainSort = some v) :
-    (∃ B' v', S.DefEq B B' ∧ B'.codomainSort = some v' ∧ v ≤ v') ∨ B.EndsData S :=
-  (Derivable.codomMotive hS hL h).1 hA hv
+theorem Sub.codomGe (hS : S.Stable) (hL : S.LevelCompat) {Γ : Ctx} {A B : Term} {v : Level}
+    (h : Sub E S U Γ A B) (hA : A.CodomGe E S v) : B.CodomGe E S v :=
+  (Derivable.codomMotive hS hL h).1 hA
 
 theorem Sub.endsData (hS : S.Stable) (hL : S.LevelCompat) {Γ : Ctx} {A B : Term}
-    (h : Sub E S U Γ A B) (hA : A.EndsData S) : B.EndsData S :=
+    (h : Sub E S U Γ A B) (hA : A.EndsData E S) : B.EndsData E S :=
   (Derivable.codomMotive hS hL h).2 hA
 
 /-! ### Generation with the universe -/
 
-/-- A `Π`-type typed at `T` is formed at `imax ℓ₁ ℓ₂`, and `T` is definitionally equal to a
-term whose universe at the end is at or above it, or ends in a graph type. -/
+/-- A `Π`-type typed at `T` is formed at `imax ℓ₁ ℓ₂`, and `T` satisfies `CodomGe`. -/
 theorem Derivable.pi_inv_le (hS : S.Stable) (hL : S.LevelCompat) {j : Judgment}
     (h : Derivable E S U j) : ∀ {Γ : Ctx} {A B T : Term}, j = .typ Γ (Term.pi A B) T →
     ∃ ℓ₁ ℓ₂, HasType E S U Γ A (Term.sort ℓ₁) ∧ HasType E S U (A :: Γ) B (Term.sort ℓ₂) ∧
-      ((∃ T' v, S.DefEq T T' ∧ T'.codomainSort = some v ∧ Level.imax ℓ₁ ℓ₂ ≤ v) ∨
-        T.EndsData S) := by
+      T.CodomGe E S (Level.imax ℓ₁ ℓ₂) := by
   induction h with
   | piF hA hB =>
     intro Γ' A' B' T' heq
@@ -408,25 +533,17 @@ theorem Derivable.pi_inv_le (hS : S.Stable) (hL : S.LevelCompat) {j : Judgment}
     intro Γ' A' B' T' heq
     cases heq
     obtain ⟨ℓ₁, ℓ₂, h₁, h₂, hT⟩ := ih rfl
-    refine ⟨ℓ₁, ℓ₂, h₁, h₂, ?_⟩
-    rcases hT with ⟨T'', v, hT, hv, hle⟩ | hd
-    · exact Or.inl ⟨T'', v, hAB.symm.trans hS hL hT, hv, hle⟩
-    · exact Or.inr (hd.defEq hS hL hAB)
+    exact ⟨ℓ₁, ℓ₂, h₁, h₂, hT.defEq hS hL hAB⟩
   | sub _ hsub _ ih _ _ =>
     intro Γ' A' B' T' heq
     cases heq
     obtain ⟨ℓ₁, ℓ₂, h₁, h₂, hT⟩ := ih rfl
-    refine ⟨ℓ₁, ℓ₂, h₁, h₂, ?_⟩
-    rcases hT with ⟨T'', v, hT, hv, hle⟩ | hd
-    · rcases Sub.codomainSort_le hS hL hsub hT hv with ⟨B'', v', hB, hB', hvv'⟩ | hd'
-      · exact Or.inl ⟨B'', v', hB, hB', le_trans hle hvv'⟩
-      · exact Or.inr hd'
-    · exact Or.inr (Sub.endsData hS hL hsub hd)
+    exact ⟨ℓ₁, ℓ₂, h₁, h₂, Sub.codomGe hS hL hsub hT⟩
   | singI hs _ _ ih _ =>
     intro Γ' A' B' T' heq
     cases heq
     obtain ⟨ℓ₁, ℓ₂, h₁, h₂, -⟩ := ih rfl
-    exact ⟨ℓ₁, ℓ₂, h₁, h₂, Or.inr (Term.EndsData.mkSing hs.arity)⟩
+    exact ⟨ℓ₁, ℓ₂, h₁, h₂, Or.inr (Or.inr (Term.EndsData.mkSing hs))⟩
   | _ => intro Γ' A' B' T' heq; cases heq
 
 /-- Generation for `Π`-types at a universe: the universe is at or above `imax ℓ₁ ℓ₂`. -/
@@ -435,8 +552,9 @@ theorem HasType.pi_inv_le (hS : S.Stable) (hL : S.LevelCompat) {Γ : Ctx} {A B :
     ∃ ℓ₁ ℓ₂, HasType E S U Γ A (Term.sort ℓ₁) ∧ HasType E S U (A :: Γ) B (Term.sort ℓ₂) ∧
       Level.imax ℓ₁ ℓ₂ ≤ ℓ := by
   obtain ⟨ℓ₁, ℓ₂, h₁, h₂, hT⟩ := Derivable.pi_inv_le hS hL h rfl
-  rcases hT with ⟨T', v, hT, hv, hle⟩ | hd
+  rcases hT with ⟨T', v, hT, hv, hle⟩ | ⟨hc, -⟩ | hd
   · exact ⟨ℓ₁, ℓ₂, h₁, h₂, le_trans hle (RuleSet.DefEq.le_of_sort_codomainSort hT hv)⟩
+  · exact absurd hc Term.EndsCls.not_sort
   · exact absurd hd Term.EndsData.not_sort
 
 /-- Generation for a `Π`-telescope at a universe: the entries are types at levels `ns`, the
@@ -477,13 +595,12 @@ theorem HasType.pis_sort_at : ∀ {Θ : List Term} {Γ : Ctx} {T : Term} {v : Le
 
 /-! ### A constant applied to arguments -/
 
-/-- A constant typed at `T`: `T` is definitionally equal to a term whose universe at the end is
-at or above that of the declared type, or ends in a graph type. -/
+/-- A constant typed at `T`: `T` satisfies `CodomGe` at the codomain level of the declared type. -/
 theorem Derivable.const_inv_codom (hS : S.Stable) (hL : S.LevelCompat) {j : Judgment}
     (h : Derivable E S U j) : ∀ {Γ : Ctx} {c : Name} {ls : List Level} {T : Term},
     j = .typ Γ (Term.const c ls) T → ∀ {n : Nat} {F : Term} {v : Level},
     E.type? c = some (n, F) → (F.instL ls).codomainSort = some v →
-    (∃ T' v', S.DefEq T T' ∧ T'.codomainSort = some v' ∧ v ≤ v') ∨ T.EndsData S := by
+    T.CodomGe E S v := by
   induction h with
   | const _ hc' _ _ =>
     intro Γ' c' ls' T' heq n F v hc hv
@@ -491,72 +608,66 @@ theorem Derivable.const_inv_codom (hS : S.Stable) (hL : S.LevelCompat) {j : Judg
     rw [hc'] at hc
     cases hc
     exact Or.inl ⟨_, v, RuleSet.DefEq.refl _, hv, le_refl _⟩
+  | classMem _ hc' _ =>
+    intro Γ' c' ls' T' heq n F v hc hv
+    cases heq
+    rw [hc'.type?_class] at hc
+    cases hc
+    simp only [Term.instL, Term.codomainSort, Option.some.injEq] at hv
+    subst hv
+    exact Or.inr (Or.inl ⟨⟨_, RuleSet.DefEq.refl _, .cls hc'.kgCls⟩, le_refl _⟩)
   | conv _ hAB _ ih _ =>
     intro Γ' c' ls' T' heq n F v hc hv
     cases heq
-    rcases ih rfl hc hv with ⟨T'', v', hT, hv', hle⟩ | hd
-    · exact Or.inl ⟨T'', v', hAB.symm.trans hS hL hT, hv', hle⟩
-    · exact Or.inr (hd.defEq hS hL hAB)
+    exact (ih rfl hc hv).defEq hS hL hAB
   | sub _ hsub _ ih _ _ =>
     intro Γ' c' ls' T' heq n F v hc hv
     cases heq
-    rcases ih rfl hc hv with ⟨T'', v', hT, hv', hle⟩ | hd
-    · rcases Sub.codomainSort_le hS hL hsub hT hv' with ⟨B'', v'', hB, hB', hvv'⟩ | hd'
-      · exact Or.inl ⟨B'', v'', hB, hB', le_trans hle hvv'⟩
-      · exact Or.inr hd'
-    · exact Or.inr (Sub.endsData hS hL hsub hd)
+    exact Sub.codomGe hS hL hsub (ih rfl hc hv)
   | singI hs _ _ _ _ =>
     intro Γ' c' ls' T' heq n F v hc hv
     cases heq
-    exact Or.inr (Term.EndsData.mkSing hs.arity)
+    exact Or.inr (Or.inr (Term.EndsData.mkSing hs))
   | _ => intro Γ' c' ls' T' heq; cases heq
 
-/-- An application typed at `T`, whose head's types all have a universe at their end at or
-above `v` or end in a graph type: so does `T`. -/
+/-- An application typed at `T`, whose head's types all satisfy `CodomGe` at `v`: so does `T`. -/
 theorem Derivable.app_inv_codom (hS : S.Stable) (hL : S.LevelCompat) {j : Judgment}
     (h : Derivable E S U j) : ∀ {Γ : Ctx} {f a T : Term}, j = .typ Γ (Term.app f a) T →
-    ∀ {v : Level}, (∀ {X : Term}, HasType E S U Γ f X →
-      (∃ X' v', S.DefEq X X' ∧ X'.codomainSort = some v' ∧ v ≤ v') ∨ X.EndsData S) →
-    (∃ T' v', S.DefEq T T' ∧ T'.codomainSort = some v' ∧ v ≤ v') ∨ T.EndsData S := by
+    ∀ {v : Level}, (∀ {X : Term}, HasType E S U Γ f X → X.CodomGe E S v) →
+    T.CodomGe E S v := by
   induction h with
   | piE hf _ =>
     intro Γ' f' a' T' heq v hhead
     cases heq
-    rcases hhead hf with ⟨X', v', hX, hX', hle⟩ | hd
+    rcases hhead hf with ⟨X', v', hX, hX', hle⟩ | ⟨hc, hle⟩ | hd
     · rcases Term.codomainSort_eq_some hX' with rfl | ⟨A', B', rfl, hB'⟩
       · exact absurd hX (RuleSet.DefEq.ne_of_head_ne rfl rfl nofun nofun nofun)
       · obtain ⟨-, hB⟩ := RuleSet.DefEq.pi_inj hX
         exact Or.inl ⟨_, v', RuleSet.DefEq.inst hB (RuleSet.DefEq.refl _) 0,
           Term.codomainSort_inst _ _ _ hB', hle⟩
-    · exact Or.inr hd.pi_inv.inst
+    · exact Or.inr (Or.inl ⟨hc.pi_inv.inst, hle⟩)
+    · exact Or.inr (Or.inr hd.pi_inv.inst)
   | conv _ hAB _ ih _ =>
     intro Γ' f' a' T' heq v hhead
     cases heq
-    rcases ih rfl hhead with ⟨T'', v', hT, hv', hle⟩ | hd
-    · exact Or.inl ⟨T'', v', hAB.symm.trans hS hL hT, hv', hle⟩
-    · exact Or.inr (hd.defEq hS hL hAB)
+    exact (ih rfl hhead).defEq hS hL hAB
   | sub _ hsub _ ih _ _ =>
     intro Γ' f' a' T' heq v hhead
     cases heq
-    rcases ih rfl hhead with ⟨T'', v', hT, hv', hle⟩ | hd
-    · rcases Sub.codomainSort_le hS hL hsub hT hv' with ⟨B'', v'', hB, hB', hvv'⟩ | hd'
-      · exact Or.inl ⟨B'', v'', hB, hB', le_trans hle hvv'⟩
-      · exact Or.inr hd'
-    · exact Or.inr (Sub.endsData hS hL hsub hd)
+    exact Sub.codomGe hS hL hsub (ih rfl hhead)
   | singI hs _ _ _ _ =>
     intro Γ' f' a' T' heq v hhead
     cases heq
-    exact Or.inr (Term.EndsData.mkSing hs.arity)
+    exact Or.inr (Or.inr (Term.EndsData.mkSing hs))
   | _ => intro Γ' f' a' T' heq; cases heq
 
 /-- A constant whose declared type ends in the universe `v`, applied to arguments: its type
-is definitionally equal to a term whose universe at the end is at or above `v`, or ends in a
-graph type. -/
+satisfies `CodomGe` at `v`. -/
 theorem HasType.const_spine_codom (hS : S.Stable) (hL : S.LevelCompat) {Γ : Ctx} {c : Name}
     {ls : List Level} {n : Nat} {F : Term} {v : Level} (hc : E.type? c = some (n, F))
     (hv : (F.instL ls).codomainSort = some v) :
     ∀ (as : List Term) {T : Term}, HasType E S U Γ (mkApp (Term.const c ls) as) T →
-    (∃ T' v', S.DefEq T T' ∧ T'.codomainSort = some v' ∧ v ≤ v') ∨ T.EndsData S := by
+    T.CodomGe E S v := by
   intro as
   induction as using List.reverseRecOn with
   | nil => intro T h; exact Derivable.const_inv_codom hS hL h rfl hc hv
@@ -572,8 +683,9 @@ theorem HasType.const_spine_sort_le (hS : S.Stable) (hL : S.LevelCompat) {Γ : C
     {ls : List Level} {n : Nat} {F : Term} {v : Level} (hc : E.type? c = some (n, F))
     (hv : (F.instL ls).codomainSort = some v) {as : List Term} {ℓ : Level}
     (h : HasType E S U Γ (mkApp (Term.const c ls) as) (Term.sort ℓ)) : v ≤ ℓ := by
-  rcases HasType.const_spine_codom hS hL hc hv as h with ⟨T', v', hT, hv', hle⟩ | hd
+  rcases HasType.const_spine_codom hS hL hc hv as h with ⟨T', v', hT, hv', hle⟩ | ⟨hc, -⟩ | hd
   · exact le_trans hle (RuleSet.DefEq.le_of_sort_codomainSort hT hv')
+  · exact absurd hc Term.EndsCls.not_sort
   · exact absurd hd Term.EndsData.not_sort
 
 /-! ### Arguments typed up to definitional equality -/

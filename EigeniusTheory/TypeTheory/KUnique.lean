@@ -56,19 +56,17 @@ theorem Bidir.uniqueMotive (hS : S.Stable) (hL : S.LevelCompat) {j : KJudgment}
       rw [hc] at hc'
       cases hc'
       exact RuleSet.DefEq.refl _
-  | piF _ hC₁ _ _ hC₂ _ ihA ihB =>
+  | piF _ hC₁ _ hC₂ ihA ihB =>
     intro A' h'
     cases h' with
-    | piF hA' hC₁' _ hB' hC₂' _ =>
-      have h₁ := RuleSet.DefEq.sort_inj
-        ((hC₁.symm.trans hS hL (ihA hA')).trans hS hL hC₁')
-      have h₂ := RuleSet.DefEq.sort_inj
-        ((hC₂.symm.trans hS hL (ihB hB')).trans hS hL hC₂')
+    | piF hA' hC₁' hB' hC₂' =>
+      have h₁ := Env.TypeSort.unique hS hL (ihA hA') hC₁ hC₁'
+      have h₂ := Env.TypeSort.unique hS hL (ihB hB') hC₂ hC₂'
       exact RuleSet.DefEq.sort (Level.imax_congr h₁ h₂)
-  | infLam _ _ _ _ _ ihb =>
+  | infLam _ _ _ _ ihb =>
     intro A' h'
     cases h' with
-    | infLam _ _ _ hb' => exact RuleSet.DefEq.pi (RuleSet.DefEq.refl _) (ihb hb')
+    | infLam _ _ hb' => exact RuleSet.DefEq.pi (RuleSet.DefEq.refl _) (ihb hb')
   | infApp _ hC _ _ ihf _ _ =>
     intro A' h'
     cases h' with
@@ -76,14 +74,12 @@ theorem Bidir.uniqueMotive (hS : S.Stable) (hL : S.LevelCompat) {j : KJudgment}
       obtain ⟨hA, hB⟩ := RuleSet.DefEq.pi_inj
         ((hC.symm.trans hS hL (ihf hf')).trans hS hL hC')
       exact RuleSet.DefEq.inst hB (RuleSet.DefEq.ann (RuleSet.DefEq.refl _) hA) 0
-  | sigmaF _ hC₁ _ _ hC₂ _ ihA ihB =>
+  | sigmaF _ hC₁ _ hC₂ ihA ihB =>
     intro A' h'
     cases h' with
-    | sigmaF hA' hC₁' _ hB' hC₂' _ =>
-      have h₁ := RuleSet.DefEq.sort_inj
-        ((hC₁.symm.trans hS hL (ihA hA')).trans hS hL hC₁')
-      have h₂ := RuleSet.DefEq.sort_inj
-        ((hC₂.symm.trans hS hL (ihB hB')).trans hS hL hC₂')
+    | sigmaF hA' hC₁' hB' hC₂' =>
+      have h₁ := Env.TypeSort.unique hS hL (ihA hA') hC₁ hC₁'
+      have h₂ := Env.TypeSort.unique hS hL (ihB hB') hC₂ hC₂'
       exact RuleSet.DefEq.sort (Level.max_congr h₁ h₂)
   | infFst _ hC _ ihp _ =>
     intro A' h'
@@ -96,18 +92,34 @@ theorem Bidir.uniqueMotive (hS : S.Stable) (hL : S.LevelCompat) {j : KJudgment}
     | infSnd hp' hC' _ =>
       have hB := (RuleSet.DefEq.sigma_inj ((hC.symm.trans hS hL (ihp hp')).trans hS hL hC')).2
       exact RuleSet.DefEq.inst hB (RuleSet.DefEq.refl _) 0
-  | idF _ _ _ _ _ _ _ _ =>
+  | idF _ _ _ _ _ _ _ =>
     intro A' h'
     cases h' with
-    | idF _ _ _ _ _ => exact RuleSet.DefEq.refl _
+    | idF _ _ _ _ => exact RuleSet.DefEq.refl _
   | infJ _ _ _ _ _ _ _ _ _ _ _ _ _ =>
     intro A' h'
     cases h' with
     | infJ _ _ _ _ _ _ _ => exact RuleSet.DefEq.refl _
-  | infAnn _ _ _ _ _ _ =>
+  | infAnn _ _ _ _ _ =>
     intro A' h'
     cases h' with
-    | infAnn _ _ _ _ => exact RuleSet.DefEq.refl _
+    | infAnn _ _ _ => exact RuleSet.DefEq.refl _
+  | recEmptyF _ _ =>
+    intro A' h'
+    cases h' with
+    | recEmptyF _ _ => exact RuleSet.DefEq.refl _
+  | recConsF _ _ _ _ _ hR _ _ _ =>
+    intro A' h'
+    cases h' with
+    | recConsF _ _ _ _ _ hR' _ =>
+      rw [hR.level_eq hR']
+      exact RuleSet.DefEq.refl _
+  | infProj _ _ hC _ hR hf ihr _ =>
+    intro A' h'
+    cases h' with
+    | infProj _ hr' hC' _ hR' hf' =>
+      have hRR' := (hC.symm.trans hS hL (ihr hr')).trans hS hL hC'
+      exact RuleSet.DefEq.recFieldType? (RuleSet.DefEq.refl _) hR hR' hRR' hf hf'
   | _ => trivial
 
 /-- Inferred types are unique up to joinability, in K₀ and in K₁. -/
@@ -121,14 +133,20 @@ theorem Inf.level_unique (hS : S.Stable) (hL : S.LevelCompat) {Γ : Ctx} {A D D'
     (h' : Inf E S U k1 Γ A D') (hD' : S.DefEq D' (Term.sort ℓ')) : ℓ ≈ ℓ' :=
   RuleSet.DefEq.sort_inj ((hD.symm.trans hS hL (Inf.unique hS hL h h')).trans hS hL hD')
 
+/-- The universe level given by `TypeSort` for a type is unique up to level equivalence. -/
+theorem Inf.typeSort_unique (hS : S.Stable) (hL : S.LevelCompat) {Γ : Ctx} {A D D' : Term}
+    {ℓ ℓ' : Level} (h : Inf E S U k1 Γ A D) (hD : E.TypeSort S U k1 D ℓ)
+    (h' : Inf E S U k1 Γ A D') (hD' : E.TypeSort S U k1 D' ℓ') : ℓ ≈ ℓ' :=
+  Env.TypeSort.unique hS hL (Inf.unique hS hL h h') hD hD'
+
 /-- Checking a type against a universe does not change whether it is a proposition: the
 universe it infers is zero exactly where the universe it is checked against is. -/
 theorem Chk.zero_iff (hS : S.Stable) (hL : S.LevelCompat) {Γ : Ctx} {A T D : Term}
     {ℓ m : Level} (h : Chk E S U k1 Γ A T) (hT : S.DefEq T (Term.sort ℓ)) (hℓ : ℓ.WF U)
-    (hA : Inf E S U k1 Γ A D) (hD : S.DefEq D (Term.sort m)) (ρ : Nat → Nat) :
+    (hA : Inf E S U k1 Γ A D) (hD : E.TypeSort S U k1 D m) (ρ : Nat → Nat) :
     m.eval ρ = 0 ↔ ℓ.eval ρ = 0 := by
-  obtain ⟨D₀, m₀, hA₀, hD₀, hm₀, -⟩ := h.inf_sort_le hS hL hT hℓ
-  have hmm₀ := Level.equiv_def.mp (Inf.level_unique hS hL hA hD hA₀ hD₀) ρ
+  obtain ⟨D₀, m₀, hA₀, hD₀, hm₀⟩ := h.inf_sort_le hS hL hT hℓ
+  have hmm₀ := Level.equiv_def.mp (Inf.typeSort_unique hS hL hA hD hA₀ hD₀) ρ
   rw [hmm₀]
   exact ⟨(hm₀ ρ).2, fun h₀ ↦ Nat.le_zero.mp (h₀ ▸ (hm₀ ρ).1)⟩
 

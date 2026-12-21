@@ -15,9 +15,10 @@ value lists of a constructor's telescope are the argument values of the operator
 (`argVals_of_teleVals`, `teleVals_of_argVals`). The family's code lies in its type where the
 fibers lie in the universe of its level (`famCode_mem`, from `famSet_mem_prop` and
 `famSet_mem_data`), and each constructor's value lies in the constructor's type (`ctorVal_mem`).
-The universe constraint as the kernel checks it (`KArgsUniverseOk`) places the argument types in
-the universe below the result level, read in the model in which the family denotes the unit
-family (`unitCode`, `argsIn_of_unit`).
+The universe constraint as the kernel checks it (`KArgsUniverseOk`) places the argument types,
+each formed at a universe or at the universe `Class` of a class system (`Env.TypeSort`), in the
+universe below the result level, read in the model in which the family denotes the unit family
+(`unitCode`, `argsIn_of_unit`).
 -/
 
 @[expose] public section
@@ -85,47 +86,60 @@ theorem KIsProof.not_famConst (hJ : SortJoin E S U k1) {d : IndDecl}
 
 omit hE hK hS hL in
 /-- The universe of a `Π`-type: the inferred type of `Π A. B` is `Sort (imax ℓ₁ ℓ₂)` for the
-universes of `A` and `B`. -/
+levels at which `A` and `B` are formed. -/
 theorem Inf.pi_sort_inv {Γ : Ctx} {A B T : Term} (h : Inf E S U k1 Γ (pi A B) T) :
-    ∃ C₁ ℓ₁ C₂ ℓ₂, Inf E S U k1 Γ A C₁ ∧ S.DefEq C₁ (sort ℓ₁) ∧
-      Inf E S U k1 (A :: Γ) B C₂ ∧ S.DefEq C₂ (sort ℓ₂) ∧ T = sort (.imax ℓ₁ ℓ₂) := by
+    ∃ C₁ ℓ₁ C₂ ℓ₂, Inf E S U k1 Γ A C₁ ∧ E.TypeSort S U k1 C₁ ℓ₁ ∧
+      Inf E S U k1 (A :: Γ) B C₂ ∧ E.TypeSort S U k1 C₂ ℓ₂ ∧ T = sort (.imax ℓ₁ ℓ₂) := by
   cases h with
-  | piF hA hC₁ _ hB hC₂ _ => exact ⟨_, _, _, _, hA, hC₁, hB, hC₂, rfl⟩
+  | piF hA hC₁ hB hC₂ => exact ⟨_, _, _, _, hA, hC₁, hB, hC₂, rfl⟩
 
-omit hE hK hS hL in
-/-- A `Π`-type over a telescope whose codomain is formed at a nonzero universe is formed at a
-nonzero universe. -/
+omit hE hK in
+/-- A sort of a type that is joinable with a universe is that universe: `Class` is not joinable
+with a universe. -/
+theorem _root_.Eigenius.Env.TypeSort.defEq_of_sort {D : Term} {ℓ ℓ' : Level}
+    (h : E.TypeSort S U k1 D ℓ) (hD : S.DefEq D (sort ℓ')) : S.DefEq D (sort ℓ) := by
+  rcases h with ⟨h, -⟩ | ⟨-, rfl, cls, hc, h⟩
+  · exact h
+  · exact absurd (RuleSet.DefEq.head_eq (hD.symm.trans hS hL h) rfl rfl nofun
+      (fun _ e ↦ by cases e; exact hc.arity)) nofun
+
+omit hE hK in
+/-- A `Π`-type over a telescope whose codomain is formed at a nonzero level is formed at a
+nonzero level. -/
 theorem Inf.pis_sort_ne_zero {lv : Nat → Nat} : ∀ {Θ : List Term} {Γ : Ctx} {T D : Term}
-    {ℓ : Level}, Inf E S U k1 Γ (pis Θ T) D → S.DefEq D (sort ℓ) →
-    (∀ D' ℓ', Inf E S U k1 (Θ ++ Γ) T D' → S.DefEq D' (sort ℓ') → ℓ'.eval lv ≠ 0) →
+    {ℓ : Level}, Inf E S U k1 Γ (pis Θ T) D → E.TypeSort S U k1 D ℓ →
+    (∀ D' ℓ', Inf E S U k1 (Θ ++ Γ) T D' → E.TypeSort S U k1 D' ℓ' → ℓ'.eval lv ≠ 0) →
     ℓ.eval lv ≠ 0
   | [], _, _, _, _, h, hD, hT => hT _ _ h hD
   | A :: Θ, Γ, T, D, ℓ, h, hD, hT => by
     rw [pis_cons] at h
     refine Inf.pis_sort_ne_zero h hD fun D' ℓ' h' hD' ↦ ?_
     obtain ⟨C₁, ℓ₁, C₂, ℓ₂, -, -, hB, hC₂, rfl⟩ := Inf.pi_sort_inv h'
-    have he := Level.equiv_def.mp (RuleSet.DefEq.sort_inj hD') lv
+    have he := Level.equiv_def.mp
+      (RuleSet.DefEq.sort_inj (hD'.defEq_of_sort hS hL (RuleSet.DefEq.refl _))) lv
     rw [← he]
     exact natImax_ne_zero (hT C₂ ℓ₂ hB hC₂)
 
 variable (E S U k1) in
-/-- The entries of a telescope over `Γ` are formed, at the level valuation `lv`, at universes
-of value at most `n`. -/
+/-- The entries of a telescope over `Γ` are formed, at the level valuation `lv`, at levels of
+value at most `n`: at universes, or in K₁ at `Class`, of level `1`. -/
 def TeleSortsLe (lv : Nat → Nat) (n : Nat) (Γ : Ctx) : List Term → Prop
   | [] => True
-  | A :: Θ => TeleSortsLe lv n Γ Θ ∧ ∀ D ℓ, Inf E S U k1 (Θ ++ Γ) A D → S.DefEq D (sort ℓ) →
-      ℓ.eval lv ≤ n
+  | A :: Θ => TeleSortsLe lv n Γ Θ ∧
+      ∀ D ℓ, Inf E S U k1 (Θ ++ Γ) A D → E.TypeSort S U k1 D ℓ → ℓ.eval lv ≤ n
 
 omit hE hK hS hL in
+/-- The bound on the levels of the entries of a telescope is monotone. -/
 theorem TeleSortsLe.mono {lv : Nat → Nat} {m n : Nat} (hmn : m ≤ n) {Γ : Ctx} :
     ∀ {Θ : List Term}, TeleSortsLe E S U k1 lv m Γ Θ → TeleSortsLe E S U k1 lv n Γ Θ
   | [], _ => trivial
   | _ :: _, h => ⟨TeleSortsLe.mono hmn h.1, fun D ℓ hA hD ↦ Nat.le_trans (h.2 D ℓ hA hD) hmn⟩
 
 omit hE hK hS hL in
+/-- The bound on the levels of the entries of a telescope extends to an entry outside it. -/
 theorem TeleSortsLe.append_singleton {lv : Nat → Nat} {n : Nat} {Γ : Ctx} {B : Term} :
     ∀ {Θ : List Term}, TeleSortsLe E S U k1 lv n (B :: Γ) Θ →
-      (∀ D ℓ, Inf E S U k1 Γ B D → S.DefEq D (sort ℓ) → ℓ.eval lv ≤ n) →
+      (∀ D ℓ, Inf E S U k1 Γ B D → E.TypeSort S U k1 D ℓ → ℓ.eval lv ≤ n) →
       TeleSortsLe E S U k1 lv n Γ (Θ ++ [B])
   | [], _, hB => ⟨trivial, hB⟩
   | A :: Θ, h, hB => by
@@ -133,11 +147,11 @@ theorem TeleSortsLe.append_singleton {lv : Nat → Nat} {n : Nat} {Γ : Ctx} {B 
     simpa [List.append_assoc] using hA
 
 omit hE hK in
-/-- The entries of a telescope whose `Π`-type over a codomain formed at a nonzero universe is
-formed at the universe `ℓ` are formed at universes at most `ℓ`. -/
+/-- The entries of a telescope whose `Π`-type over a codomain formed at a nonzero level is
+formed at the level `ℓ` are formed at levels at most `ℓ`. -/
 theorem Inf.pis_sortsLe {lv : Nat → Nat} (Θ : List Term) : ∀ {Γ : Ctx} {T D : Term}
-    {ℓ : Level}, Inf E S U k1 Γ (pis Θ T) D → S.DefEq D (sort ℓ) →
-    (∀ D' ℓ', Inf E S U k1 (Θ ++ Γ) T D' → S.DefEq D' (sort ℓ') → ℓ'.eval lv ≠ 0) →
+    {ℓ : Level}, Inf E S U k1 Γ (pis Θ T) D → E.TypeSort S U k1 D ℓ →
+    (∀ D' ℓ', Inf E S U k1 (Θ ++ Γ) T D' → E.TypeSort S U k1 D' ℓ' → ℓ'.eval lv ≠ 0) →
     TeleSortsLe E S U k1 lv (ℓ.eval lv) Γ Θ := by
   induction Θ using List.reverseRecOn with
   | nil => intros; trivial
@@ -145,43 +159,45 @@ theorem Inf.pis_sortsLe {lv : Nat → Nat} (Θ : List Term) : ∀ {Γ : Ctx} {T 
     intro Γ T D ℓ h hD hT
     rw [pis_append, pis_cons, pis_nil] at h
     obtain ⟨C₁, ℓ₁, C₂, ℓ₂, hB, hC₁, hrest, hC₂, rfl⟩ := Inf.pi_sort_inv h
-    have he := Level.equiv_def.mp (RuleSet.DefEq.sort_inj hD) lv
-    have hT' : ∀ D' ℓ', Inf E S U k1 (Θ ++ B :: Γ) T D' → S.DefEq D' (sort ℓ') →
+    have he := Level.equiv_def.mp
+      (RuleSet.DefEq.sort_inj (hD.defEq_of_sort hS hL (RuleSet.DefEq.refl _))) lv
+    have hT' : ∀ D' ℓ', Inf E S U k1 (Θ ++ B :: Γ) T D' → E.TypeSort S U k1 D' ℓ' →
         ℓ'.eval lv ≠ 0 := fun D' ℓ' h' hD' ↦ hT D' ℓ' (by simpa using h') hD'
-    have h₂ := Inf.pis_sort_ne_zero hrest hC₂ hT'
+    have h₂ := Inf.pis_sort_ne_zero hS hL hrest hC₂ hT'
     have hle : ℓ₁.eval lv ≤ ℓ.eval lv ∧ ℓ₂.eval lv ≤ ℓ.eval lv := by
       rw [← he]
       exact ⟨le_natImax_left h₂, le_natImax_right _ _⟩
     refine TeleSortsLe.append_singleton ((ih hrest hC₂ hT').mono hle.2) fun D' ℓ' hB' hD' ↦ ?_
-    have := Level.equiv_def.mp (Inf.level_unique hS hL hB' hD' hB hC₁) lv
+    have := Level.equiv_def.mp (Inf.typeSort_unique hS hL hB' hD' hB hC₁) lv
     rw [this]
     exact hle.1
 
 omit hE hK in
-/-- The universe of an application of the family to as many arguments as its parameters and
+/-- The level of an application of the family to as many arguments as its parameters and
 indices: the family's result level, at the levels of the constant. -/
 theorem Inf.famApp_sort {d : IndDecl} (hD : E.type? d.name = some (d.nlevels, d.familyType))
     {Γ : Ctx} {ls : List Level} {args : List Term} {T : Term}
     (h : Inf E S U k1 Γ (mkApp (const d.name ls) args) T)
     (hlen : args.length = d.indices.length + d.params.length) {D' : Term} {ℓ' : Level}
-    (h' : Inf E S U k1 Γ (mkApp (const d.name ls) args) D') (hD' : S.DefEq D' (sort ℓ')) :
+    (h' : Inf E S U k1 Γ (mkApp (const d.name ls) args) D') (hD' : E.TypeSort S U k1 D' ℓ') :
     ℓ' ≈ d.level.inst ls := by
   obtain ⟨-, hT⟩ := Inf.const_spine_inv hS hL hD (d.familyType_instL ls) h
     (by simp [hlen])
   have hlen' : ((d.indices ++ d.params).map (Term.instL ls)).length - args.length = 0 := by
     simp [hlen]
   rw [hlen', List.take_zero, pis_nil, instRev_sort] at hT
-  exact Inf.level_unique hS hL h' hD' h hT
+  exact Inf.level_unique hS hL h'
+    (hD'.defEq_of_sort hS hL ((Inf.unique hS hL h' h).trans hS hL hT)) h hT
 
 end Syntax
 
 /-- The universe constraint on the arguments of a constructor as the kernel checks it
-(`def:mltt-admissible` (4)), innermost first: each argument type infers a universe at most the
-result level, or the family is a proposition. -/
+(`def:mltt-admissible` (4)), innermost first: each argument type is formed at a level, of a
+universe or of `Class`, at most the result level, or the family is a proposition. -/
 def IndDecl.KArgsUniverseOk (d : IndDecl) (E : Env) : List CtorArg → Prop
   | [] => True
   | a :: rest => (∃ D ℓ, Inf E E.rules d.nlevels true (d.argTypes rest ++ d.params)
-      (d.argType rest.length a) D ∧ E.rules.DefEq D (sort ℓ) ∧
+      (d.argType rest.length a) D ∧ E.TypeSort E.rules d.nlevels true D ℓ ∧
       (ℓ ≤ d.level ∨ d.level ≈ Level.zero)) ∧ d.KArgsUniverseOk E rest
 
 namespace SModel
@@ -508,7 +524,7 @@ theorem recVals_of_mem (hW : E.WF) (hK : E.KTyped E.rules true)
     (varsFrom (Θ.length + rest.length) d.params.length ++ idx))) _ = some W at hW'
   change KIsProp E E.rules d.nlevels true lv _ (pis Θ (mkApp d.self
     (varsFrom (Θ.length + rest.length) d.params.length ++ idx))) → _ at hpW
-  obtain ⟨hΘΓ, Tb, mb, hbinf, -, -⟩ := KType.pis_inv hΓ hAK
+  obtain ⟨hΘΓ, Tb, mb, hbinf, -⟩ := KType.pis_inv hΓ hAK
   have hTD := SEnvModel.teleDefined hW h₀ hK hKB hI EM lv hρ hΘΓ
   have hagree : SModel.TeleAgree (𝕄) E E.rules d.nlevels true EM.cv lv
       (d.argTypes rest ++ d.params)
@@ -669,13 +685,13 @@ theorem ctorVal_mem (hW : E.WF) (hK : E.KTyped E.rules true)
       (𝕄).interp E E.rules d.nlevels true EM.cv lv [] (d.ctorType d.ctors[k]) ρ₀ :=
     SModel.interp_closedN_congr _ hcl [] fun i hi ↦ absurd hi (Nat.not_lt_zero i)
   rw [hρ₀]
-  obtain ⟨Dc, mc, hcD, hDmc, hmc⟩ := hcK
+  obtain ⟨Dc, mc, hcD, hDmc⟩ := hcK
   obtain ⟨w, hw, -, hpw⟩ :=
-    SEnvModel.type_val hW h₀ hK hKB hI EM lv .nil hcD hDmc hmc (EM.envOf_nil lv ρ₀)
+    SEnvModel.type_val hW h₀ hK hKB hI EM lv .nil hcD hDmc (EM.envOf_nil lv ρ₀)
   refine ⟨w, hw, ?_, hpw⟩
-  have hcK : KType E E.rules d.nlevels true [] (d.ctorType d.ctors[k]) := ⟨Dc, mc, hcD, hDmc, hmc⟩
+  have hcK : KType E E.rules d.nlevels true [] (d.ctorType d.ctors[k]) := ⟨Dc, mc, hcD, hDmc⟩
   rw [IndDecl.ctorType_eq] at hcK hw
-  obtain ⟨hctx, Tb, mb, hbinf, hTb, hmb⟩ := KType.pis_inv .nil hcK
+  obtain ⟨hctx, Tb, mb, hbinf, hTb⟩ := KType.pis_inv .nil hcK
   have hctx' : KWfCtx E E.rules d.nlevels true (d.ctorTele d.ctors[k]) := by simpa using hctx
   have hTD := SEnvModel.teleDefined hW h₀ hK hKB hI EM lv (EM.envOf_nil lv ρ₀)
     (Δ := d.ctorTele d.ctors[k]) hctx
@@ -705,7 +721,7 @@ theorem ctorVal_mem (hW : E.WF) (hK : E.KTyped E.rules true)
     rw [hsplit, IndDecl.ctorTele] at hvs
     obtain ⟨hps, hargs⟩ := (SModel.teleVals_append d.params _ htlen).1 hvs
     rw [List.append_nil] at hargs
-    obtain ⟨W, hW', -, -⟩ := SEnvModel.type_val hW h₀ hK hKB hI EM lv hctx hbinf hTb hmb hρ
+    obtain ⟨W, hW', -, -⟩ := SEnvModel.type_val hW h₀ hK hKB hI EM lv hctx hbinf hTb hρ
     have hpslen : (vs.drop d.ctors[k].args.length).length = d.params.length := by
       rw [List.length_drop]
       omega
@@ -894,10 +910,10 @@ theorem teleIn_of_sortsLe (hW : E.WF) (hK : E.KTyped E.rules true)
     have hJ : SortJoin E E.rules d.nlevels true := SortJoin.env hW h₀ hK hKB hI
     cases hΘ with
     | cons hΘ' hA =>
-      obtain ⟨D, ℓ, hAD, hDℓ, hℓ⟩ := hA
+      obtain ⟨D, ℓ, hAD, hDℓ⟩ := hA
       refine ⟨teleIn_of_sortsLe hW hK hKB hI EM hρ hΘ' hsl.1, fun θs hθs ↦ ?_⟩
       have hρ' := SEnvModel.envOf_pushAll hW.closedTypes hK hJ EM lv hρ hΘ' hθs
-      obtain ⟨X, hX, hXs, hpX⟩ := SEnvModel.type_val hW h₀ hK hKB hI EM lv hΘ' hAD hDℓ hℓ hρ'
+      obtain ⟨X, hX, hXs, hpX⟩ := SEnvModel.type_val hW h₀ hK hKB hI EM lv hΘ' hAD hDℓ hρ'
       exact ⟨X, mem_of_mem_sortVal hV hVV hXs (hsl.2 D ℓ hAD hDℓ), hX, hpX⟩
 
 /-- In the model in which the family denotes the code of the singletons, the values of a data
@@ -959,8 +975,8 @@ theorem exists_teleVals_of_plainVals (hW : E.WF) (hK : E.KTyped E.rules true)
             hS hL B (fun c hc ↦ (hcv c fun h ↦ hpos _ List.mem_cons_self (h ▸ hc)).symm),
             interp_plain_projRec hS hL hnd.1 hwslen, hproj]
           exact hW'
-        obtain ⟨D, ℓ, hBD, hDℓ, hℓ⟩ := hAK
-        obtain ⟨W'', hW'', -, hpW⟩ := SEnvModel.type_val hW h₀ hK hKB hI EM lv hΓ' hBD hDℓ hℓ hρ
+        obtain ⟨D, ℓ, hBD, hDℓ⟩ := hAK
+        obtain ⟨W'', hW'', -, hpW⟩ := SEnvModel.type_val hW h₀ hK hKB hI EM lv hΓ' hBD hDℓ hρ
         change (𝕄).interp E E.rules d.nlevels true EM.cv lv _ B _ = _ at hW''
         rw [hval] at hW''
         obtain rfl := Option.some.inj hW''
@@ -972,7 +988,7 @@ theorem exists_teleVals_of_plainVals (hW : E.WF) (hK : E.KTyped E.rules true)
         have hAK' := hAK
         change KType E E.rules d.nlevels true _ (pis Θ (mkApp d.self
           (varsFrom (Θ.length + rest.length) d.params.length ++ idx))) at hAK'
-        obtain ⟨hΘΓ, Tb, mb, hbinf, hTb, hmb⟩ := KType.pis_inv hΓ' hAK'
+        obtain ⟨hΘΓ, Tb, mb, hbinf, hTb⟩ := KType.pis_inv hΓ' hAK'
         have hTD := SEnvModel.teleDefined hW h₀ hK hKB hI EM lv hρ hΘΓ
         have hargslen : (varsFrom (Θ.length + rest.length) d.params.length ++ idx).length =
             d.indices.length + d.params.length := by
@@ -993,14 +1009,14 @@ theorem exists_teleVals_of_plainVals (hW : E.WF) (hK : E.KTyped E.rules true)
           fun θs hθs ↦ by
             have hρθ := SEnvModel.envOf_pushAll hE hK hJ EM lv hρ hΘΓ hθs
             obtain ⟨Wb, hWb, -, -⟩ :=
-              SEnvModel.type_val hW h₀ hK hKB hI EM lv hΘΓ hbinf hTb hmb hρθ
+              SEnvModel.type_val hW h₀ hK hKB hI EM lv hΘΓ hbinf hTb hρθ
             have := interp_unitApp
               (fun i _ _ ↦ KIsProof.not_mkApp_take hE hK hS hL hJ hΘΓ hbinf hhead i)
               hhead hDu' hdefI hargslen hWb
             subst this
             exact ⟨_, hWb, ZFSet.mem_singleton.2 rfl⟩
-        obtain ⟨D, ℓ, hAD, hDℓ, hℓ⟩ := hAK
-        obtain ⟨W'', hW'', -, hpW⟩ := SEnvModel.type_val hW h₀ hK hKB hI EM lv hΓ' hAD hDℓ hℓ hρ
+        obtain ⟨D, ℓ, hAD, hDℓ⟩ := hAK
+        obtain ⟨W'', hW'', -, hpW⟩ := SEnvModel.type_val hW h₀ hK hKB hI EM lv hΓ' hAD hDℓ hρ
         change (𝕄).interp E E.rules d.nlevels true EM.cv lv _ (pis Θ (mkApp d.self
           (varsFrom (Θ.length + rest.length) d.params.length ++ idx))) _ = _ at hW''
         rw [hW'] at hW''
@@ -1068,9 +1084,9 @@ theorem argsIn_of_unit (hW : E.WF) (hK : E.KTyped E.rules true)
           hS hL B (fun c hc ↦ (hcv c fun h ↦ hpos _ List.mem_cons_self (h ▸ hc)).symm),
           interp_plain_projRec hS hL hnd.1 hwslen, hproj]
       obtain ⟨⟨D₁, ℓ₁, hBD₁, hD₁, hle⟩, -⟩ := huniv
-      obtain ⟨D, ℓ, hBD, hDℓ, hℓ⟩ := hAK
-      obtain ⟨X, hX, hXs, -⟩ := SEnvModel.type_val hW h₀ hK hKB hI EM lv hΓ' hBD hDℓ hℓ hρ
-      have hℓℓ := Level.equiv_def.mp (Inf.level_unique hS hL hBD hDℓ hBD₁ hD₁) lv
+      obtain ⟨D, ℓ, hBD, hDℓ⟩ := hAK
+      obtain ⟨X, hX, hXs, -⟩ := SEnvModel.type_val hW h₀ hK hKB hI EM lv hΓ' hBD hDℓ hρ
+      have hℓℓ := Level.equiv_def.mp (Inf.typeSort_unique hS hL hBD hDℓ hBD₁ hD₁) lv
       refine ⟨X, mem_of_mem_sortVal hV hVV hXs (hℓℓ ▸ hlev hle), ?_⟩
       rw [← hval]
       exact hX
@@ -1092,7 +1108,7 @@ theorem argsIn_of_unit (hW : E.WF) (hK : E.KTyped E.rules true)
         omega
       have hcod : ∀ D' ℓ', Inf E E.rules d.nlevels true (Θ ++ (d.argTypes rest ++ d.params))
           (mkApp d.self (varsFrom (Θ.length + rest.length) d.params.length ++ idx)) D' →
-          E.rules.DefEq D' (sort ℓ') → ℓ'.eval lv ≠ 0 := by
+          E.TypeSort E.rules d.nlevels true D' ℓ' → ℓ'.eval lv ≠ 0 := by
         intro D' ℓ' h' hD'
         have := Level.equiv_def.mp (Inf.famApp_sort hS hL hDty h' hargslen h' hD') lv
         rw [this, Level.eval_inst]
@@ -1155,14 +1171,14 @@ theorem mem_of_recVals (hW : E.WF) (hK : E.KTyped E.rules true)
   have h₀ : E.AnnotatedBy E := Env.AnnotatedBy.refl hW hK
   have hJ : SortJoin E E.rules d.nlevels true := SortJoin.env hW h₀ hK hKB hI
   have hAK₀ := hAK
-  obtain ⟨DA, mA, hAD, hDmA, hmA⟩ := hAK₀
-  obtain ⟨W, hW', -, hpW⟩ := SEnvModel.type_val hW h₀ hK hKB hI EM lv hΓ hAD hDmA hmA hρ
+  obtain ⟨DA, mA, hAD, hDmA⟩ := hAK₀
+  obtain ⟨W, hW', -, hpW⟩ := SEnvModel.type_val hW h₀ hK hKB hI EM lv hΓ hAD hDmA hρ
   refine ⟨W, hW', ?_, hpW⟩
   change KType E E.rules d.nlevels true _ (pis Θ (mkApp d.self
     (varsFrom (Θ.length + rest.length) d.params.length ++ idx))) at hAK
   change (𝕄).interp E E.rules d.nlevels true EM.cv lv _ (pis Θ (mkApp d.self
     (varsFrom (Θ.length + rest.length) d.params.length ++ idx))) _ = some W at hW'
-  obtain ⟨hΘΓ, Tb, mb, hbinf, hTb, hmb⟩ := KType.pis_inv hΓ hAK
+  obtain ⟨hΘΓ, Tb, mb, hbinf, hTb⟩ := KType.pis_inv hΓ hAK
   have hTD := SEnvModel.teleDefined hW h₀ hK hKB hI EM lv hρ hΘΓ
   have hagree : SModel.TeleAgree (𝕄) E E.rules d.nlevels true EM.cv lv
       (d.argTypes rest ++ d.params)
@@ -1202,7 +1218,7 @@ theorem mem_of_recVals (hW : E.WF) (hK : E.KTyped E.rules true)
     intro θs hθs
     have hρθ := SEnvModel.envOf_pushAll hE hK hJ EM lv hρ hΘΓ hθs
     have hθlen : θs.length = Θ.length := hθs.length
-    obtain ⟨Wb, hWb, -, -⟩ := SEnvModel.type_val hW h₀ hK hKB hI EM lv hΘΓ hbinf hTb hmb hρθ
+    obtain ⟨Wb, hWb, -, -⟩ := SEnvModel.type_val hW h₀ hK hKB hI EM lv hΘΓ hbinf hTb hρθ
     obtain ⟨is, his, -, -, rfl⟩ := interp_famApp_vars hW hK hKB hI EM hDv hDty hlv hdefI hΘΓ
       hidxlen hbinf (by simp only [List.length_append, IndDecl.argTypes_length]; omega) hρθ
       hpslen (fun i ↦ by
@@ -1317,8 +1333,8 @@ theorem teleVals_of_argVals (hW : E.WF) (hK : E.KTyped E.rules true)
             hS hL B (fun c hc ↦ (hcv c fun h ↦ hpos _ List.mem_cons_self (h ▸ hc)).symm),
             interp_plain_projRec hS hL hnd.1 hvslen]
           exact hW'
-        obtain ⟨D, ℓ, hBD, hDℓ, hℓ⟩ := hAK
-        obtain ⟨W'', hW'', -, hpW⟩ := SEnvModel.type_val hW h₀ hK hKB hI EM lv hΓ' hBD hDℓ hℓ hρ
+        obtain ⟨D, ℓ, hBD, hDℓ⟩ := hAK
+        obtain ⟨W'', hW'', -, hpW⟩ := SEnvModel.type_val hW h₀ hK hKB hI EM lv hΓ' hBD hDℓ hρ
         change (𝕄).interp E E.rules d.nlevels true EM.cv lv _ B _ = _ at hW''
         rw [hval] at hW''
         obtain rfl := Option.some.inj hW''

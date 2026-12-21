@@ -549,7 +549,7 @@ theorem recur_indices_typed (hS : S.Stable) (hL : S.LevelCompat)
     (hidxlen : idx.length = d.indices.length)
     (hK : KType E S U k1 Γ (mkApp d.self (varsFrom j d.params.length ++ idx))) :
     KArgsDefEq E S U k1 Γ (d.indices ++ d.params) (varsFrom j d.params.length ++ idx) := by
-  obtain ⟨D₀, ℓ₀, hD₀, -, -⟩ := hK
+  obtain ⟨D₀, ℓ₀, hD₀, _⟩ := hK
   have hfam : d.familyType.instL (Level.params d.nlevels) =
       pis (d.indices ++ d.params) (sort d.level) := by
     rw [instL_params hFlw, familyType, pis_append]
@@ -1360,6 +1360,22 @@ theorem SubK.k0_inv {Γ : Ctx} {A B : Term} (h : SubK E S U false Γ A B) :
   | subJoinI hk => cases hk
   | subJoinL hk => cases hk
   | subSing hk => cases hk
+  | subRec hk => cases hk
+  | subClassSet hk => cases hk
+  | subClassVar hk => cases hk
+  | subRef hk => cases hk
+
+/-- A type definitionally equal to a constant without rules applied to arguments, a constant not
+of a class system, is not `Class`. -/
+theorem RuleSet.DefEq.not_kgCls_of_mkApp (hS : S.Stable) (hL : S.LevelCompat) {B : Term}
+    {c : Name} {ls : List Level} {as : List Term}
+    (hB : S.DefEq B (Term.mkApp (Term.const c ls) as)) (hc : S.arity c = none)
+    (hkg : ∀ k, E.find? c ≠ some (.kg k)) :
+    ∀ {cls : Name}, E.KGCls S cls → ¬ S.DefEq B (Term.const cls []) := by
+  intro cls hcls h
+  obtain ⟨rfl, _⟩ :=
+    RuleSet.DefEq.mkApp_const_inj (as' := []) hc hcls.arity (hB.symm.trans hS hL h)
+  exact hkg _ hcls.choose_spec.1
 
 /-- A type definitionally equal to a constant without rules applied to arguments, a constant not
 of a class system, is not a join. -/
@@ -1386,15 +1402,14 @@ theorem RuleSet.DefEq.not_mkSing_of_mkApp (hS : S.Stable) (hL : S.LevelCompat) {
   exact hkg _ hs.choose_spec.1
 
 /-- The statement of the inversion of `⊑_K` at a rigid type, by judgment shape: at a type whose
-head is neither a universe nor `Π`, nor a constant with rules or of a class system,
-subsumption is joinability, in K₀ and in K₁, from the rigid type to a type that is not a join,
-and to the rigid type. Rule `Join-I` leads from a rigid type to a join. -/
+head is neither a universe, `Π`, nor a record type, nor a constant with rules or of a class
+system, subsumption to the rigid type is joinability, in K₀ and in K₁. -/
 def KJudgment.RigidInvMotive (E : Env) (S : RuleSet) : KJudgment → Prop
   | .sub _ A B => ∀ {X : Term} {hd : Head}, head? X = some hd → hd ≠ .sort → hd ≠ .pi →
+      hd ≠ .recEmpty → (∀ l, hd ≠ .recCons l) →
       (∀ c, hd = .const c → S.arity c = none) →
       (∀ c, hd = .const c → ∀ k, E.find? c ≠ some (.kg k)) →
-      (S.DefEq A X → (∀ {j : Name} {l : Level} {T₁ T₂ : Term}, E.KGJoin S j →
-        ¬ S.DefEq B (mkJoin j l T₁ T₂)) → S.DefEq A B) ∧ (S.DefEq B X → S.DefEq A B)
+      S.DefEq B X → S.DefEq A B
   | _ => True
 
 /-- A rigid type, whose head is not a constant of a class system, is not definitionally equal to
@@ -1428,62 +1443,64 @@ theorem RuleSet.DefEq.rigid_ne_mkSing (hS : S.Stable) (hL : S.LevelCompat) {X A 
 theorem Bidir.rigidInvMotive (hS : S.Stable) (hL : S.LevelCompat) {j : KJudgment}
     (h : Bidir E S U k1 j) : j.RigidInvMotive E S := by
   induction h with
-  | subConv hAB => exact fun _ _ _ _ _ ↦ ⟨fun _ _ ↦ hAB, fun _ ↦ hAB⟩
-  | subCum hA hB _ _ _ =>
-    intro X hd hX hs _ hno _
-    have hne : ∀ ℓ, ¬ S.DefEq X (Term.sort ℓ) := fun ℓ ↦
-      RuleSet.DefEq.ne_of_head_ne hX rfl hs hno nofun
-    exact ⟨fun h' _ ↦ absurd (h'.symm.trans hS hL hA) (hne _),
-      fun h' ↦ absurd (h'.symm.trans hS hL hB) (hne _)⟩
-  | subPi _ hA hB _ _ _ _ _ _ _ =>
-    intro X hd hX _ hp hno _
-    have hne : ∀ A B, ¬ S.DefEq X (Term.pi A B) := fun A B ↦
-      RuleSet.DefEq.ne_of_head_ne hX rfl hp hno nofun
-    exact ⟨fun h' _ ↦ absurd (h'.symm.trans hS hL hA) (hne _ _),
-      fun h' ↦ absurd (h'.symm.trans hS hL hB) (hne _ _)⟩
-  | subClassEnt _ hA hB hC =>
-    intro X hd hX _ _ hno hkg
-    exact ⟨fun h' _ ↦ absurd h' (RuleSet.DefEq.rigid_ne_kg (as := []) hS hL hX hno hkg hA
-        hC.kgConst_class),
-      fun h' ↦ absurd h' (RuleSet.DefEq.rigid_ne_kg (as := []) hS hL hX hno hkg hB
-        hC.kgConst_entity)⟩
-  | subClassSub _ hA hB hC =>
-    intro X hd hX _ _ hno hkg
-    exact ⟨fun h' _ ↦ absurd h' (RuleSet.DefEq.rigid_ne_kg (as := []) hS hL hX hno hkg hA
-        hC.kgConst_left),
-      fun h' ↦ absurd h' (RuleSet.DefEq.rigid_ne_kg (as := []) hS hL hX hno hkg hB
-        hC.kgConst_right)⟩
+  | subConv hAB => exact fun _ _ _ _ _ _ _ _ ↦ hAB
+  | subCum _ hB _ _ _ =>
+    intro X hd hX hs _ _ _ hno _ hBX
+    exact absurd (hBX.symm.trans hS hL hB) (RuleSet.DefEq.ne_of_head_ne hX rfl hs hno nofun)
+  | subPi _ _ hB _ _ _ _ _ _ _ =>
+    intro X hd hX _ hp _ _ hno _ hBX
+    exact absurd (hBX.symm.trans hS hL hB) (RuleSet.DefEq.ne_of_head_ne hX rfl hp hno nofun)
+  | subClassEnt _ _ hB hC =>
+    intro X hd hX _ _ _ _ hno hkg hBX
+    exact absurd hBX (RuleSet.DefEq.rigid_ne_kg (as := []) hS hL hX hno hkg hB hC.kgConst_entity)
+  | subClassSub _ _ hB hC =>
+    intro X hd hX _ _ _ _ hno hkg hBX
+    exact absurd hBX (RuleSet.DefEq.rigid_ne_kg (as := []) hS hL hX hno hkg hB hC.kgConst_right)
   | subJoinI _ hB hj _ _ _ _ _ _ _ _ =>
-    intro X hd hX _ _ hno hkg
-    exact ⟨fun _ hnj ↦ (hnj hj hB).elim,
-      fun h' ↦ absurd h' (RuleSet.DefEq.rigid_ne_mkJoin hS hL hX hno hkg hB hj.kgConst)⟩
-  | subJoinL _ hA hj _ _ _ hB hc _ _ _ _ _ _ =>
-    intro X hd hX _ _ hno hkg
-    exact ⟨fun h' _ ↦ absurd h' (RuleSet.DefEq.rigid_ne_mkJoin hS hL hX hno hkg hA hj.kgConst),
-      fun h' ↦ absurd h' (RuleSet.DefEq.rigid_ne_kg hS hL hX hno hkg hB hc)⟩
-  | subSing _ hA hs _ _ _ hB hc _ _ _ _ =>
-    intro X hd hX _ _ hno hkg
-    exact ⟨fun h' _ ↦ absurd h' (RuleSet.DefEq.rigid_ne_mkSing hS hL hX hno hkg hA hs.kgConst),
-      fun h' ↦ absurd h' (RuleSet.DefEq.rigid_ne_kg hS hL hX hno hkg hB hc)⟩
+    intro X hd hX _ _ _ _ hno hkg hBX
+    exact absurd hBX (RuleSet.DefEq.rigid_ne_mkJoin hS hL hX hno hkg hB hj.kgConst)
+  | subJoinL _ _ _ _ _ _ hB _ _ _ _ _ _ =>
+    intro X hd hX _ _ hre hrc hno hkg hBX
+    cases hB.isGraphType with
+    | kgConst hBe hc =>
+      exact absurd hBX (RuleSet.DefEq.rigid_ne_kg hS hL hX hno hkg hBe hc)
+    | recTy hBe hR =>
+      exact absurd (hBe.symm.trans hS hL hBX)
+        (RuleSet.DefEq.isRecTy_ne_former hR hX hre hrc hno)
+  | subSing _ _ _ _ _ _ hB _ _ _ _ =>
+    intro X hd hX _ _ hre hrc hno hkg hBX
+    cases hB with
+    | kgConst hBe hc =>
+      exact absurd hBX (RuleSet.DefEq.rigid_ne_kg hS hL hX hno hkg hBe hc)
+    | recTy hBe hR =>
+      exact absurd (hBe.symm.trans hS hL hBX)
+        (RuleSet.DefEq.isRecTy_ne_former hR hX hre hrc hno)
+  | subRec _ _ hB _ hR' _ _ _ _ _ _ =>
+    intro X hd hX _ _ hre hrc hno _ hBX
+    exact absurd (hB.symm.trans hS hL hBX)
+      (RuleSet.DefEq.isRecTy_ne_former (Inf.mkRecTy_isRecTy hR') hX hre hrc hno)
+  | subClassSet _ _ hB _ _ _ =>
+    intro X hd hX hs _ _ _ hno _ hBX
+    exact absurd (hBX.symm.trans hS hL hB) (RuleSet.DefEq.ne_of_head_ne hX rfl hs hno nofun)
+  | subClassVar _ hc _ _ _ hB _ _ =>
+    intro X hd hX _ _ _ _ hno hkg hBX
+    exact absurd hBX (RuleSet.DefEq.rigid_ne_kg (as := []) hS hL hX hno hkg hB hc.kgConst_entity)
+  | subRef _ hr _ _ _ hB _ _ _ hcs' _ _ _ _ _ _ _ _ _ =>
+    intro X hd hX _ _ _ _ hno hkg hBX
+    obtain ⟨C', cs'', hce⟩ := List.exists_cons_of_ne_nil hcs'
+    rw [hce] at hB
+    simp only [Term.mkRefs, Term.mkRef_eq_mkApp] at hB
+    exact absurd hBX (RuleSet.DefEq.rigid_ne_kg hS hL hX hno hkg hB hr.kgConst)
   | _ => trivial
-
-/-- Subsumption from a rigid type to a type that is not a join is joinability. -/
-theorem SubK.rigid_left (hS : S.Stable) (hL : S.LevelCompat) {Γ : Ctx} {A B X : Term}
-    {hd : Head} (h : SubK E S U k1 Γ A B) (hX : head? X = some hd) (hs : hd ≠ .sort)
-    (hp : hd ≠ .pi) (hno : ∀ c, hd = .const c → S.arity c = none)
-    (hkg : ∀ c, hd = .const c → ∀ k, E.find? c ≠ some (.kg k)) (hA : S.DefEq A X)
-    (hB : ∀ {j : Name} {l : Level} {T₁ T₂ : Term}, E.KGJoin S j →
-      ¬ S.DefEq B (mkJoin j l T₁ T₂)) :
-    S.DefEq A B :=
-  (Bidir.rigidInvMotive hS hL h hX hs hp hno hkg).1 hA hB
 
 /-- Subsumption to a rigid type is joinability. -/
 theorem SubK.rigid_right (hS : S.Stable) (hL : S.LevelCompat) {Γ : Ctx} {A B X : Term}
     {hd : Head} (h : SubK E S U k1 Γ A B) (hX : head? X = some hd) (hs : hd ≠ .sort)
-    (hp : hd ≠ .pi) (hno : ∀ c, hd = .const c → S.arity c = none)
+    (hp : hd ≠ .pi) (hre : hd ≠ .recEmpty) (hrc : ∀ l, hd ≠ .recCons l)
+    (hno : ∀ c, hd = .const c → S.arity c = none)
     (hkg : ∀ c, hd = .const c → ∀ k, E.find? c ≠ some (.kg k)) (hB : S.DefEq B X) :
     S.DefEq A B :=
-  (Bidir.rigidInvMotive hS hL h hX hs hp hno hkg).2 hB
+  Bidir.rigidInvMotive hS hL h hX hs hp hre hrc hno hkg hB
 
 /-- The levels of the constant at the head of a typed spine are well formed. -/
 theorem Inf.mkApp_const_levels {Γ : Ctx} {c : Name} {ls : List Level} {args : List Term}
@@ -1498,23 +1515,28 @@ theorem Inf.mkApp_const_levels {Γ : Ctx} {c : Name} {ls : List Level} {args : L
     obtain ⟨C, A', B', ℓ, hf, -, -, -, -⟩ := Inf.app_inv h
     exact ih hf
 
-/-- A spine headed by a constant, checked against a type that is neither a singleton nor a join,
-infers a type below the checked one. -/
+/-- A spine headed by a constant, checked against a type that is neither a singleton, a join, nor
+`Class`, infers a type below the checked one. -/
 theorem Chk.mkApp_const_inv {Γ : Ctx} {c : Name} {ls : List Level} {args : List Term}
     {B : Term} (h : Chk E S U k1 Γ (mkApp (Term.const c ls) args) B)
     (hBs : ∀ {s : Name} {l : Level} {T b : Term}, E.KGSing S s → ¬ S.DefEq B (mkSing s l T b))
     (hBj : ∀ {j : Name} {l : Level} {T₁ T₂ : Term}, E.KGJoin S j →
-      ¬ S.DefEq B (mkJoin j l T₁ T₂)) :
+      ¬ S.DefEq B (mkJoin j l T₁ T₂))
+    (hBc : ∀ {cls : Name}, E.KGCls S cls → ¬ S.DefEq B (Term.const cls [])) :
     ∃ T₀, Inf E S U k1 Γ (mkApp (Term.const c ls) args) T₀ ∧ SubK E S U k1 Γ T₀ B := by
   have hshape := mkApp_const_isConstOrApp c ls args
   generalize ht : mkApp (Term.const c ls) args = t at h hshape
   cases h with
-  | chkSub _ _ _ hinf hsub => subst ht; exact ⟨_, hinf, hsub⟩
+  | chkSub _ _ hinf hsub => subst ht; exact ⟨_, hinf, hsub⟩
   | chkLam => simp [IsConstOrApp] at hshape
   | chkPair => simp [IsConstOrApp] at hshape
   | chkRefl => simp [IsConstOrApp] at hshape
-  | chkSing _ _ _ _ hC hs _ _ _ => exact (hBs hs hC).elim
-  | chkJoin _ _ _ _ hC hj _ _ _ _ _ => exact (hBj hj hC).elim
+  | chkSing _ _ _ hC hs _ _ _ => exact (hBs hs hC).elim
+  | chkJoin _ _ _ hC hj _ _ _ _ _ => exact (hBj hj hC).elim
+  | chkRvalEmpty => simp [IsConstOrApp] at hshape
+  | chkRvalConsHit => simp [IsConstOrApp] at hshape
+  | chkRvalConsExtra => simp [IsConstOrApp] at hshape
+  | chkClassMem _ _ _ hC hc => exact (hBc hc.kgCls hC).elim
 
 /-- Arguments typed against the inner part of a telescope. -/
 theorem KArgsDefEq.of_append_inner {Γ : Ctx} {Θ₁ Θ₂ as₁ as₂ : List Term}
@@ -1542,10 +1564,12 @@ theorem KArgsDefEq.last {Γ : Ctx} {Θ as : List Term} {a : Term}
 
 theorem KType.instL {U' : Nat} {ls : List Level} (hls : ∀ l ∈ ls, l.WF U') {Γ : Ctx} {A : Term}
     (h : KType E S U k1 Γ A) : KType E S U' k1 (Γ.instL ls) (A.instL ls) := by
-  obtain ⟨D, ℓ, hD, hDℓ, -⟩ := h
+  obtain ⟨D, ℓ, hD, hDℓ⟩ := h
   have h₁ := Bidir.instL hls hD
   dsimp only [KJudgment.instL] at h₁
-  exact ⟨_, _, h₁, RuleSet.DefEq.instL hDℓ ls, Level.WF.inst hls⟩
+  rcases hDℓ with ⟨hDs, _⟩ | ⟨hk, rfl, cls, hc, hDc⟩
+  · exact ⟨_, _, h₁, .sort (RuleSet.DefEq.instL hDs ls) (Level.WF.inst hls)⟩
+  · exact ⟨_, _, h₁, .cls hk hc (by simpa [Term.instL] using RuleSet.DefEq.instL hDc ls)⟩
 
 theorem KWfCtx.instL {U' : Nat} {ls : List Level} (hls : ∀ l ∈ ls, l.WF U') {Γ : Ctx}
     (h : KWfCtx E S U k1 Γ) : KWfCtx E S U' k1 (Γ.instL ls) := by
@@ -1671,6 +1695,7 @@ theorem iotaRA_inf_args (hE : E.ClosedTypes) (hS : S.Stable) (hL : S.LevelCompat
   obtain ⟨T₀, hT₀, hsub⟩ := Chk.mkApp_const_inv hBx
     (RuleSet.DefEq.not_mkSing_of_mkApp hS hL hBxe harN hkgN)
     (RuleSet.DefEq.not_mkJoin_of_mkApp hS hL hBxe harN hkgN)
+    (RuleSet.DefEq.not_kgCls_of_mkApp hS hL hBxe harN hkgN)
   obtain ⟨n₁, A₁, hc₁, hls'Len, -⟩ := Inf.mkApp_const_levels hT₀
   rw [hctorT] at hc₁
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj hc₁)
@@ -1685,9 +1710,9 @@ theorem iotaRA_inf_args (hE : E.ClosedTypes) (hS : S.Stable) (hL : S.LevelCompat
     d.ctorBody_instL_instRev _ ls' ps' as hps' has] at hT₀e
   -- subsumption at the major premise is conversion
   have hT₀Bx : S.DefEq T₀ Bx :=
-    hsub.rigid_left hS hL (head?_mkApp_const _ _ _) nofun nofun
+    hsub.rigid_right hS hL (head?_mkApp_const _ _ _) nofun nofun nofun (fun _ ↦ nofun)
       (fun c hc ↦ by cases hc; exact harN) (fun c hc _ h ↦ by cases hc; rw [hin.1] at h; cases h)
-      hT₀e (RuleSet.DefEq.not_mkJoin_of_mkApp hS hL hBxe harN hkgN)
+      hBxe
   -- the injectivity of the applied family
   have hfam : S.DefEq
       (mkApp (const d.name ((Level.params d.nlevels).map (Level.inst ls))) (ps ++ is))

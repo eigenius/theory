@@ -59,9 +59,15 @@ theorem KType.pis_inv : ∀ {Θ : List Term} {Γ : Ctx} {T : Term}, KWfCtx E S U
   | A :: Θ, Γ, T, hΓ, h => by
     rw [pis_cons] at h
     obtain ⟨hΘΓ, hpi⟩ := KType.pis_inv hΓ h
-    obtain ⟨D, -, hD, -, -⟩ := hpi
-    obtain ⟨hA, hT, -⟩ := hD.pi_inv
+    obtain ⟨D, _, hD, _⟩ := hpi
+    obtain ⟨hA, hT, _⟩ := hD.pi_inv
     exact ⟨.cons hΘΓ hA, hT⟩
+
+private theorem Env.TypeSort.monoU {U' : Nat} (hU : U ≤ U') {D : Term} {ℓ : Level}
+    (h : E.TypeSort S U k1 D ℓ) : E.TypeSort S U' k1 D ℓ := by
+  rcases h with ⟨hD, hℓ⟩ | ⟨hk, hℓ, cls, hc, hD⟩
+  · exact Or.inl ⟨hD, hℓ.mono hU⟩
+  · exact Or.inr ⟨hk, hℓ, cls, hc, hD⟩
 
 /-- Judgments of K₀ and K₁ are monotone in the number of level parameters in scope. -/
 theorem Bidir.monoU {U' : Nat} (hU : U ≤ U') {j : KJudgment} (h : Bidir E S U k1 j) :
@@ -70,44 +76,62 @@ theorem Bidir.monoU {U' : Nat} (hU : U ≤ U') {j : KJudgment} (h : Bidir E S U 
   | var hi => exact .var hi
   | sort hℓ => exact .sort (hℓ.mono hU)
   | const hc hlen hls => exact .const hc hlen (fun l hl ↦ (hls l hl).mono hU)
-  | piF _ hC₁ hℓ₁ _ hC₂ hℓ₂ ih₁ ih₂ =>
-    exact .piF ih₁ hC₁ (hℓ₁.mono hU) ih₂ hC₂ (hℓ₂.mono hU)
-  | infLam _ hC hℓ _ ih₁ ih₂ => exact .infLam ih₁ hC (hℓ.mono hU) ih₂
+  | piF _ hC₁ _ hC₂ ih₁ ih₂ =>
+    exact .piF ih₁ (Env.TypeSort.monoU hU hC₁) ih₂ (Env.TypeSort.monoU hU hC₂)
+  | infLam _ hC _ ih₁ ih₂ => exact .infLam ih₁ (Env.TypeSort.monoU hU hC) ih₂
   | infApp _ hC _ _ ih₁ ih₂ ih₃ => exact .infApp ih₁ hC ih₂ ih₃
-  | sigmaF _ hC₁ hℓ₁ _ hC₂ hℓ₂ ih₁ ih₂ =>
-    exact .sigmaF ih₁ hC₁ (hℓ₁.mono hU) ih₂ hC₂ (hℓ₂.mono hU)
+  | sigmaF _ hC₁ _ hC₂ ih₁ ih₂ =>
+    exact .sigmaF ih₁ (Env.TypeSort.monoU hU hC₁) ih₂ (Env.TypeSort.monoU hU hC₂)
   | infFst _ hC _ ih₁ ih₂ => exact .infFst ih₁ hC ih₂
   | infSnd _ hC _ ih₁ ih₂ => exact .infSnd ih₁ hC ih₂
-  | idF _ hC hℓ _ _ ih₁ ih₂ ih₃ => exact .idF ih₁ hC (hℓ.mono hU) ih₂ ih₃
+  | idF _ hC _ _ ih₁ ih₂ ih₃ => exact .idF ih₁ (Env.TypeSort.monoU hU hC) ih₂ ih₃
   | infJ _ hT' _ _ _ _ _ ih₁ ih₂ ihA ih₃ ih₄ ih₅ => exact .infJ ih₁ hT' ih₂ ihA ih₃ ih₄ ih₅
-  | infAnn _ hC hℓ _ ih₁ ih₂ => exact .infAnn ih₁ hC (hℓ.mono hU) ih₂
-  | chkLam _ hD hℓ₀ hC _ _ hC' hℓ' hAA' _ ih₁ ih₂ ih₃ ih₄ =>
-    exact .chkLam ih₁ hD (hℓ₀.mono hU) hC ih₂ ih₃ hC' (hℓ'.mono hU) hAA' ih₄
-  | chkPair _ hD hℓ₀ hC _ _ _ ih₁ ih₂ ih₃ ih₄ =>
-    exact .chkPair ih₁ hD (hℓ₀.mono hU) hC ih₂ ih₃ ih₄
-  | chkRefl _ hD hℓ₀ hC _ _ hxa hay ih₁ ih₂ ih₃ =>
-    exact .chkRefl ih₁ hD (hℓ₀.mono hU) hC ih₂ ih₃ hxa hay
-  | chkSub _ hD hℓ₀ _ _ ih₁ ih₂ ih₃ => exact .chkSub ih₁ hD (hℓ₀.mono hU) ih₂ ih₃
+  | infAnn _ hC _ ih₁ ih₂ => exact .infAnn ih₁ (Env.TypeSort.monoU hU hC) ih₂
+  | chkLam _ hD hC _ _ hC' hAA' _ ih₁ ih₂ ih₃ ih₄ =>
+    exact .chkLam ih₁ (Env.TypeSort.monoU hU hD) hC ih₂ ih₃ (Env.TypeSort.monoU hU hC') hAA' ih₄
+  | chkPair _ hD hC _ _ _ ih₁ ih₂ ih₃ ih₄ =>
+    exact .chkPair ih₁ (Env.TypeSort.monoU hU hD) hC ih₂ ih₃ ih₄
+  | chkRefl _ hD hC _ _ hxa hay ih₁ ih₂ ih₃ =>
+    exact .chkRefl ih₁ (Env.TypeSort.monoU hU hD) hC ih₂ ih₃ hxa hay
+  | chkSub _ hD _ _ ih₁ ih₂ ih₃ => exact .chkSub ih₁ (Env.TypeSort.monoU hU hD) ih₂ ih₃
   | subConv hAB => exact .subConv hAB
   | subCum hAm hBn hmn hm hn => exact .subCum hAm hBn hmn (hm.mono hU) (hn.mono hU)
   | subPi hk hA hB _ _ hAA _ ih₁ ih₂ ih₃ => exact .subPi hk hA hB ih₁ ih₂ hAA ih₃
   | subClassEnt hk hA hB hC => exact .subClassEnt hk hA hB hC
   | subClassSub hk hA hB hC => exact .subClassSub hk hA hB hC
-  | chkSing hk _ hD hℓ₀ hC hs hl _ _ ih₁ ih₂ ih₃ =>
-    exact .chkSing hk ih₁ hD (hℓ₀.mono hU) hC hs (hl.mono hU) ih₂ ih₃
-  | chkJoin hk _ hD hℓ₀ hC hj hl _ _ hT _ ih₁ ih₂ ih₃ ih₄ =>
-    exact .chkJoin hk ih₁ hD (hℓ₀.mono hU) hC hj (hl.mono hU) ih₂ ih₃ hT ih₄
+  | chkSing hk _ hD hC hs hl _ _ ih₁ ih₂ ih₃ =>
+    exact .chkSing hk ih₁ (Env.TypeSort.monoU hU hD) hC hs (hl.mono hU) ih₂ ih₃
+  | chkJoin hk _ hD hC hj hl _ _ hT _ ih₁ ih₂ ih₃ ih₄ =>
+    exact .chkJoin hk ih₁ (Env.TypeSort.monoU hU hD) hC hj (hl.mono hU) ih₂ ih₃ hT ih₄
   | subJoinI hk hB hj hl _ _ hT _ ih₁ ih₂ ih₃ =>
     exact .subJoinI hk hB hj (hl.mono hU) ih₁ ih₂ hT ih₃
-  | subJoinL hk hA hj hl _ _ hB hc _ _ ih₁ ih₂ ih₃ ih₄ =>
-    exact .subJoinL hk hA hj (hl.mono hU) ih₁ ih₂ hB hc ih₃ ih₄
-  | subSing hk hA hs hl _ _ hB hc _ ih₁ ih₂ ih₃ =>
-    exact .subSing hk hA hs (hl.mono hU) ih₁ ih₂ hB hc ih₃
+  | subJoinL hk hA hj hl _ _ hB _ _ ih₁ ih₂ ih₃ ih₄ =>
+    exact .subJoinL hk hA hj (hl.mono hU) ih₁ ih₂ hB ih₃ ih₄
+  | subSing hk hA hs hl _ _ hB _ ih₁ ih₂ ih₃ =>
+    exact .subSing hk hA hs (hl.mono hU) ih₁ ih₂ hB ih₃
+  | recEmptyF hk hw => exact .recEmptyF hk (hw.mono hU)
+  | recConsF hk _ hC₁ hu _ hRt hfr ih₁ ih₂ =>
+    exact .recConsF hk ih₁ (Env.TypeSort.monoU hU hC₁) hu ih₂ hRt hfr
+  | infProj hk _ hC _ hRt hf ih₁ ih₂ => exact .infProj hk ih₁ hC ih₂ hRt hf
+  | chkRvalEmpty hk _ hD hC hw ih =>
+    exact .chkRvalEmpty hk ih (Env.TypeSort.monoU hU hD) hC (hw.mono hU)
+  | chkRvalConsHit hk _ hD hC _ _ _ ih₁ ih₂ ih₃ ih₄ =>
+    exact .chkRvalConsHit hk ih₁ (Env.TypeSort.monoU hU hD) hC ih₂ ih₃ ih₄
+  | chkRvalConsExtra hk _ hD hC _ hRt hfr _ hTT₀ _ hUT hu _ ih₁ ih₂ ih₃ ih₄ ih₅ =>
+    exact .chkRvalConsExtra hk ih₁ (Env.TypeSort.monoU hU hD) hC ih₂ hRt hfr ih₃ hTT₀ ih₄
+      (Env.TypeSort.monoU hU hUT) hu ih₅
+  | subRec hk hA hB _ _ hw hsub _ ih₁ ih₂ ih₃ =>
+    exact .subRec hk hA hB ih₁ ih₂ hw hsub ih₃
+  | chkClassMem hk _ hD hT hc ih => exact .chkClassMem hk ih (Env.TypeSort.monoU hU hD) hT hc
+  | subClassSet hk hA hB hc hcum hℓ => exact .subClassSet hk hA hB hc hcum (hℓ.mono hU)
+  | subClassVar hk hc _ _ hD hB ih₁ ih₂ => exact .subClassVar hk hc ih₁ ih₂ hD hB
+  | subRef hk hr hl hl' hA hB hR hR' hcs hcs' hC hC' _ _ _ hanc ih₁ ih₂ ih₃ =>
+    exact .subRef hk hr (hl.mono hU) (hl'.mono hU) hA hB hR hR' hcs hcs' hC hC' ih₁ ih₂ ih₃ hanc
 
 theorem KType.monoU {U' : Nat} (hU : U ≤ U') {Γ : Ctx} {A : Term} (h : KType E S U k1 Γ A) :
     KType E S U' k1 Γ A := by
-  obtain ⟨D, ℓ, hD, hDℓ, hℓ⟩ := h
-  exact ⟨D, ℓ, hD.monoU hU, hDℓ, hℓ.mono hU⟩
+  obtain ⟨D, ℓ, hD, hDℓ⟩ := h
+  exact ⟨D, ℓ, hD.monoU hU, Env.TypeSort.monoU hU hDℓ⟩
 
 theorem KWfCtx.monoU {U' : Nat} (hU : U ≤ U') {Γ : Ctx} (h : KWfCtx E S U k1 Γ) :
     KWfCtx E S U' k1 Γ := by
@@ -170,8 +194,8 @@ theorem Chk.weakenMid (hE : E.ClosedTypes) {Θ Γ : Ctx} {a A : Term}
 theorem KType.weakenMid (hE : E.ClosedTypes) {Θ Γ : Ctx} {A : Term}
     (h : KType E S U k1 (Θ ++ Γ) A) (Δ : Ctx) :
     KType E S U k1 (liftTele Δ.length 0 Θ ++ Δ ++ Γ) (A.liftN Δ.length Θ.length) := by
-  obtain ⟨D, ℓ, hD, hDℓ, hℓ⟩ := h
-  exact ⟨_, _, hD.weakenMid hE Δ, RuleSet.DefEq.liftN hDℓ _ _, hℓ⟩
+  obtain ⟨D, ℓ, hD, hDℓ⟩ := h
+  exact ⟨_, _, hD.weakenMid hE Δ, hDℓ.liftN Δ.length Θ.length⟩
 
 /-- A well-formed context stays well formed under a telescope inserted below a part of it. -/
 theorem KWfCtx.weakenMid (hE : E.ClosedTypes) {Γ Δ : Ctx} (hΔ : KWfCtx E S U k1 (Δ ++ Γ)) :

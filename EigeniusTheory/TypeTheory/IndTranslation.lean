@@ -194,7 +194,7 @@ before it. -/
 def KTeleLevels (E : Env) (S : RuleSet) (U : Nat) (Γ : Ctx) (Θ : List Term)
     (ns : Nat → Level) : Prop :=
   ∀ (i : Nat) (hi : i < Θ.length), ∃ D, Inf E S U true (Θ.drop (i + 1) ++ Γ) Θ[i] D ∧
-    S.DefEq D (Term.sort (ns i)) ∧ (ns i).WF U
+    E.TypeSort S U true D (ns i)
 
 theorem KTeleLevels.kwfCtx {Γ : Ctx} (hΓ : KWfCtx E S U true Γ) :
     ∀ {Θ : List Term} {ns : Nat → Level}, KTeleLevels E S U Γ Θ ns →
@@ -203,8 +203,8 @@ theorem KTeleLevels.kwfCtx {Γ : Ctx} (hΓ : KWfCtx E S U true Γ) :
   | A :: Θ, ns, h => by
     have ih := KTeleLevels.kwfCtx hΓ (Θ := Θ) (ns := fun i ↦ ns (i + 1))
       (fun i hi ↦ h (i + 1) (by simpa using hi))
-    obtain ⟨D, hD, hDℓ, hℓ⟩ := h 0 (by simp)
-    exact .cons ih ⟨D, _, hD, hDℓ, hℓ⟩
+    obtain ⟨D, hD, hDℓ⟩ := h 0 (by simp)
+    exact .cons ih ⟨D, _, hD, hDℓ⟩
 
 /-- The entries of a telescope of K₁ are declarative types at their levels. -/
 theorem KTeleLevels.sound (hE : E.ClosedTypes) (hS : S.Stable) (hL : S.LevelCompat) {Γ : Ctx}
@@ -213,12 +213,12 @@ theorem KTeleLevels.sound (hE : E.ClosedTypes) (hS : S.Stable) (hL : S.LevelComp
     ∀ (i : Nat) (hi : i < Θ.length),
       HasType E S U (Θ.drop (i + 1) ++ Γ) Θ[i] (Term.sort (ns i)) := by
   intro i hi
-  obtain ⟨D, hD, hDℓ, hℓ⟩ := h i hi
+  obtain ⟨D, hD, hDℓ⟩ := h i hi
   have hctx : KWfCtx E S U true (Θ.drop (i + 1) ++ Γ) := by
     have := (h.kwfCtx hΓ).drop (i + 1)
     rwa [List.drop_append_of_le_length (by omega)] at this
   have hW := hctx.sound hE hS hL
-  exact (Inf.sound hE hS hL hW hD).conv hDℓ (.sort hW hℓ)
+  exact hDℓ.hasType hW (Inf.sound hE hS hL hW hD)
 
 /-- A telescope typed at the levels `ns` translates, over an annotated context, into a
 telescope of K₁ at levels below `ns`. -/
@@ -242,9 +242,9 @@ theorem translate_tele (hE : E.ClosedTypes) (hT : E.TypedDecls S) (hK : E.KTyped
       simpa using this
     have hwf : (ns Θ.length).WF U := hA.sort_wf hE hT
     obtain ⟨A', T', hAe, hTe, hChk⟩ := hA.translate_at hE hT hK hS hL hΓ' hK'
-    obtain ⟨D, m, hD, hDm, hmℓ, hm⟩ :=
+    obtain ⟨D, m, hD, hDm, hmℓ⟩ :=
       hChk.inf_sort_le hS hL (RuleSet.DefEq.of_erase_eq hTe) hwf
-    have hA'K : KType E S U true Γ' A' := ⟨D, m, hD, hDm, hm⟩
+    have hA'K : KType E S U true Γ' A' := ⟨D, m, hD, hDm⟩
     have hent' : ∀ (i : Nat) (hi : i < Θ.length),
         HasType E S U (Θ.drop (i + 1) ++ (A :: Γ)) Θ[i] (Term.sort (ns i)) := by
       intro i hi
@@ -258,13 +258,12 @@ theorem translate_tele (hE : E.ClosedTypes) (hT : E.TypedDecls S) (hK : E.KTyped
     · intro i hi
       rw [List.length_append, List.length_singleton] at hi
       by_cases hlt : i < Θ.length
-      · obtain ⟨D₀, hD₀, hD₀m, hm₀⟩ := hTL i (by omega)
-        refine ⟨D₀, ?_, ?_, ?_⟩
+      · obtain ⟨D₀, hD₀, hD₀m⟩ := hTL i (by omega)
+        refine ⟨D₀, ?_, ?_⟩
         · rw [List.drop_append_of_le_length (by omega), List.getElem_append_left (by omega),
             List.append_assoc, List.singleton_append]
           exact hD₀
         · simp only [ite_eq_left hlt]; exact hD₀m
-        · simp only [ite_eq_left hlt]; exact hm₀
       · have hi' : i = Θ.length := by omega
         subst hi'
         have hctx : (Θ' ++ [A']).drop (Θ.length + 1) = [] :=
@@ -272,10 +271,9 @@ theorem translate_tele (hE : E.ClosedTypes) (hT : E.TypedDecls S) (hK : E.KTyped
         have hget : (Θ' ++ [A'])[Θ.length]'(by simp [hlenΘ]) = A' := by
           rw [List.getElem_append_right (by omega)]
           simp [hlenΘ]
-        refine ⟨D, ?_, ?_, ?_⟩
+        refine ⟨D, ?_, ?_⟩
         · rw [hctx, List.nil_append, hget]; exact hD
         · simp only [ite_eq_right (Nat.lt_irrefl _)]; exact hDm
-        · simp only [ite_eq_right (Nat.lt_irrefl _)]; exact hm
     · intro i hi
       rw [List.length_append, List.length_singleton] at hi
       by_cases hlt : i < Θ.length
@@ -344,7 +342,7 @@ theorem IndDecl.kfamily_app {d : IndDecl} {E : Env} (hE : E.ClosedTypes)
     (Env.rules_levelCompat _) s (R := sort d.level) (by rw [liftTele_length, hlen]) h₂ h₂K
     (by rw [erase_liftN, h₁e, ← erase_liftN, liftN_pis]; simp [Term.liftN]) hs
   rw [← mkApp_append] at h₃
-  exact ⟨T₂, d.level, h₃, RuleSet.DefEq.of_erase_eq (by rw [h₃e, instRev_sort]), hlv⟩
+  exact ⟨T₂, d.level, h₃, .sort (RuleSet.DefEq.of_erase_eq (by rw [h₃e, instRev_sort])) hlv⟩
 
 /-- Index terms checked against the index telescope are typed against it, when the family is
 typed at its declared type. -/
@@ -471,13 +469,13 @@ theorem IndDecl.translate_args {E₁ E₁' : Env} (h₁ : E₁'.AnnotatedBy E₁
       by_cases hP : HasType E₁' E₁'.rules d.nlevels (d.argTypes rest ++ d.params) B
           (Term.sort .zero)
       · obtain ⟨B', T', hBe, hTe, hChk⟩ := hP.translate_at hE hT hK hS hL hΓ'Γ hK'
-        obtain ⟨D, m, hD, hDm, hm0, hm⟩ :=
+        obtain ⟨D, m, hD, hDm, hm0⟩ :=
           hChk.inf_sort_le hS hL (RuleSet.DefEq.of_erase_eq hTe) trivial
         have hB'K : KType E₁' E₁'.rules d.nlevels true
-            ((d.withTeles params' indices').argTypes rest' ++ params') B' := ⟨D, m, hD, hDm, hm⟩
+            ((d.withTeles params' indices').argTypes rest' ++ params') B' := ⟨D, m, hD, hDm⟩
         have hB'0 : HasType E₁' E₁'.rules d.nlevels
             ((d.withTeles params' indices').argTypes rest' ++ params') B' (Term.sort .zero) :=
-          ((Inf.sound hE hS hL hW' hD).conv hDm (.sort hW' hm)).conv
+          (hDm.hasType hW' (Inf.sound hE hS hL hW' hD)).conv
             (RuleSet.DefEq.sort (Level.equiv_zero_of_le_zero hm0.le)) (.sort hW' trivial)
         refine ⟨.plain B' :: rest', ⟨Pointwise.cons (.plain hBe) hR.ann, .cons hR.args hB'K,
           hR.recur, ⟨⟨.zero, hB'0, Or.inl (Level.zero_le _)⟩, hR.universes⟩, ?_⟩⟩
@@ -485,13 +483,13 @@ theorem IndDecl.translate_args {E₁ E₁' : Env} (h₁ : E₁'.AnnotatedBy E₁
         obtain ⟨-, hPIrest⟩ := hPI
         exact ⟨Or.inl hB'0, hR.proofOrIndex idx idx' m hidx hPIrest⟩
       · obtain ⟨B', T', hBe, hTe, hChk⟩ := hUa.translate_at hE hT hK hS hL hΓ'Γ hK'
-        obtain ⟨D, m, hD, hDm, hmℓ, hm⟩ :=
+        obtain ⟨D, m, hD, hDm, hmℓ⟩ :=
           hChk.inf_sort_le hS hL (RuleSet.DefEq.of_erase_eq hTe) (hUa.sort_wf hE hT)
         have hB'K : KType E₁' E₁'.rules d.nlevels true
-            ((d.withTeles params' indices').argTypes rest' ++ params') B' := ⟨D, m, hD, hDm, hm⟩
+            ((d.withTeles params' indices').argTypes rest' ++ params') B' := ⟨D, m, hD, hDm⟩
         have hB'm : HasType E₁' E₁'.rules d.nlevels
             ((d.withTeles params' indices').argTypes rest' ++ params') B' (Term.sort m) :=
-          (Inf.sound hE hS hL hW' hD).conv hDm (.sort hW' hm)
+          hDm.hasType hW' (Inf.sound hE hS hL hW' hD)
         refine ⟨.plain B' :: rest', ⟨Pointwise.cons (.plain hBe) hR.ann, .cons hR.args hB'K,
           hR.recur, ⟨⟨m, hB'm, hle.imp (le_trans hmℓ.le) id⟩, hR.universes⟩, ?_⟩⟩
         intro idx idx' m' hidx hPI

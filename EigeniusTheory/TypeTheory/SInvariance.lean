@@ -172,12 +172,12 @@ theorem Bidir.sInv (hW : E.WF) (h₀ : E'.AnnotatedBy E) (hK : E'.KTyped E'.rule
     intro hΓ m t' hst ρ w hw
     cases hst with
     | rule hr => exact hRa hΓ hr (.const hc hlen hls) hw
-  | piF hA hC₁ hℓ₁ hB hC₂ hℓ₂ ihA ihB =>
+  | piF hA hC₁ hB hC₂ ihA ihB =>
     rename_i Γ A B C₁ C₂ ℓ₁ ℓ₂
     intro hΓ m t' hst ρ w hw
-    have hΓA : KWfCtx E' E'.rules U k1 (A :: Γ) := .cons hΓ ⟨_, _, hA, hC₁, hℓ₁⟩
+    have hΓA : KWfCtx E' E'.rules U k1 (A :: Γ) := .cons hΓ ⟨_, _, hA, hC₁⟩
     have hpiD : Inf E' E'.rules U k1 Γ (pi A B) (Term.sort (.imax ℓ₁ ℓ₂)) :=
-      .piF hA hC₁ hℓ₁ hB hC₂ hℓ₂
+      .piF hA hC₁ hB hC₂
     cases hst with
     | rule hr => exact hRa hΓ hr hpiD hw
     | pi₁ hA' =>
@@ -199,11 +199,11 @@ theorem Bidir.sInv (hW : E.WF) (h₀ : E'.AnnotatedBy E) (hK : E'.KTyped E'.rule
         ihB hΓA true _ hB' (SemEnv.push ρ v) y hy
       rw [ha, Option.bind_some, ← SModel.piV_congr hflag, hg', Option.map_some,
         SModel.piV_ext _ hgg']
-  | infLam hA hC hℓ hb ihA ihb =>
+  | infLam hA hC hb ihA ihb =>
     rename_i Γ A b B C ℓ
     intro hΓ m t' hst ρ w hw
-    have hΓA : KWfCtx E' E'.rules U k1 (A :: Γ) := .cons hΓ ⟨_, _, hA, hC, hℓ⟩
-    have hlam : Inf E' E'.rules U k1 Γ (lam A b) (pi A B) := .infLam hA hC hℓ hb
+    have hΓA : KWfCtx E' E'.rules U k1 (A :: Γ) := .cons hΓ ⟨_, _, hA, hC⟩
+    have hlam : Inf E' E'.rules U k1 Γ (lam A b) (pi A B) := .infLam hA hC hb
     have hP := hPinf m hΓ hlam hst
     refine SModel.step_of_sorts hE hK hS hL hJ hP (fun hnp hw ↦ ?_) hw
     have hnp' := mt hP.mpr hnp
@@ -221,8 +221,9 @@ theorem Bidir.sInv (hW : E.WF) (h₀ : E'.AnnotatedBy E) (hK : E'.KTyped E'.rule
       obtain ⟨a, ha, hrest⟩ := Option.bind_eq_some_iff.mp hw
       obtain ⟨g, hg, rfl⟩ := Option.map_eq_some_iff.mp hrest
       obtain ⟨g', hg', hgg'⟩ := SModel.fam_forward hg fun v _ y hy ↦
-        ihb hΓA m _ hb' (SemEnv.push ρ v) y hy
+        ihb hΓA true _ hb' (SemEnv.push ρ v) y hy
       rw [ha, Option.bind_some, hg', Option.map_some, M.lam_ext a g' g hgg']
+    | lam₂Chk hni _ => exact (hni _ hb).elim
   | infApp hf hCpi hpi ha ihf ihpi iha =>
     rename_i Γ f a C A B ℓ
     intro hΓ m t' hst ρ w hw
@@ -234,8 +235,8 @@ theorem Bidir.sInv (hW : E.WF) (h₀ : E'.AnnotatedBy E) (hK : E'.KTyped E'.rule
     cases hst with
     | rule hr => exact hRa hΓ hr happ hw
     | beta A₁ b _ =>
-      obtain ⟨B₀, C₁, ℓ₁, rfl, hA₁, hC₁, hℓ₁, hb⟩ := Inf.lam_inv hf
-      have hA₁K : KType E' E'.rules U k1 Γ A₁ := ⟨_, _, hA₁, hC₁, hℓ₁⟩
+      obtain ⟨B₀, C₁, ℓ₁, rfl, hA₁, hC₁, hb⟩ := Inf.lam_inv hf
+      have hA₁K : KType E' E'.rules U k1 Γ A₁ := ⟨_, _, hA₁, hC₁⟩
       have ha' : Chk E' E'.rules U k1 Γ a A₁ :=
         Chk.conv' hS hL ha (RuleSet.DefEq.pi_inj hCpi).1.symm hA₁K
       simp only [SModel.interp, SModel.ifProof_neg hnp, SModel.ifProof_neg hnf] at hw
@@ -257,21 +258,21 @@ theorem Bidir.sInv (hW : E.WF) (h₀ : E'.AnnotatedBy E) (hK : E'.KTyped E'.rule
       obtain ⟨hsubst, hA₁A', hA₁K⟩ : SModel.SSubst M E' E'.rules U k1 cv lv (A₁ :: Γ) b ∧
           E'.rules.DefEq A₁ A' ∧ KType E' E'.rules U k1 Γ A₁ := by
         cases hchk with
-        | chkLam _ _ _ hCpi' _ hA₁ hC₁ hℓ₁ hAA'' hb₁ =>
+        | chkLam _ _ hCpi' _ hA₁ hC₁ hAA'' hb₁ =>
           obtain ⟨hA'A'', -⟩ := RuleSet.DefEq.pi_inj (hV.symm.trans hS hL hCpi')
           exact ⟨Bidir.sSubst hE hK hS hL hJ hb₁, hAA''.trans hS hL hA'A''.symm,
-            ⟨_, _, hA₁, hC₁, hℓ₁⟩⟩
-        | chkSub _ _ _ hinf hsub =>
-          obtain ⟨B₀, C₁, ℓ₁, rfl, hA₁, hC₁, hℓ₁, hb₀⟩ := Inf.lam_inv hinf
+            ⟨_, _, hA₁, hC₁⟩⟩
+        | chkSub _ _ hinf hsub =>
+          obtain ⟨B₀, C₁, ℓ₁, rfl, hA₁, hC₁, hb₀⟩ := Inf.lam_inv hinf
           obtain ⟨A₂, B₂, hpi₂, -, hA₂A', -⟩ := SubK.pi_inv_right hS hL hsub hV
-            ⟨_, _, hP', RuleSet.DefEq.refl _, Inf.pi_sort_wf hP'⟩
+            ⟨_, _, hP', .sort (RuleSet.DefEq.refl _) (Inf.pi_sort_wf hP')⟩
           obtain ⟨hA₁A₂, -⟩ := RuleSet.DefEq.pi_inj hpi₂
           exact ⟨Bidir.sSubst hE hK hS hL hJ hb₀, hA₁A₂.trans hS hL hA₂A',
-            ⟨_, _, hA₁, hC₁, hℓ₁⟩⟩
-        | chkSing _ _ _ _ hC hs _ _ _ =>
+            ⟨_, _, hA₁, hC₁⟩⟩
+        | chkSing _ _ _ hC hs _ _ _ =>
           exact absurd (hC.symm.trans hS hL hV)
             (RuleSet.DefEq.mkSing_ne_former hs.arity rfl nofun nofun)
-        | chkJoin _ _ _ _ hC hj _ _ _ _ _ =>
+        | chkJoin _ _ _ hC hj _ _ _ _ _ =>
           exact absurd (hC.symm.trans hS hL hV)
             (RuleSet.DefEq.mkJoin_ne_former hj.arity rfl nofun nofun)
       have ha' : Chk E' E'.rules U k1 Γ a A₁ :=
@@ -308,12 +309,12 @@ theorem Bidir.sInv (hW : E.WF) (h₀ : E'.AnnotatedBy E) (hK : E'.KTyped E'.rule
       obtain ⟨x, hx, happ'⟩ := Option.bind_eq_some_iff.mp hrest
       rw [hu, Option.bind_some, iha hΓ _ ha' ρ x hx, Option.bind_some]
       exact happ'
-  | sigmaF hA hC₁ hℓ₁ hB hC₂ hℓ₂ ihA ihB =>
+  | sigmaF hA hC₁ hB hC₂ ihA ihB =>
     rename_i Γ A B C₁ C₂ ℓ₁ ℓ₂
     intro hΓ m t' hst ρ w hw
-    have hΓA : KWfCtx E' E'.rules U k1 (A :: Γ) := .cons hΓ ⟨_, _, hA, hC₁, hℓ₁⟩
+    have hΓA : KWfCtx E' E'.rules U k1 (A :: Γ) := .cons hΓ ⟨_, _, hA, hC₁⟩
     have hsigD : Inf E' E'.rules U k1 Γ (sigma A B) (Term.sort (.max ℓ₁ ℓ₂)) :=
-      .sigmaF hA hC₁ hℓ₁ hB hC₂ hℓ₂
+      .sigmaF hA hC₁ hB hC₂
     cases hst with
     | rule hr => exact hRa hΓ hr hsigD hw
     | sigma₁ hA' =>
@@ -383,10 +384,10 @@ theorem Bidir.sInv (hW : E.WF) (h₀ : E'.AnnotatedBy E) (hK : E'.KTyped E'.rule
       simp only [SModel.interp, SModel.ifProof_neg hnp, SModel.ifProof_neg hnp'] at hw ⊢
       obtain ⟨y, hy, rfl⟩ := Option.map_eq_some_iff.mp hw
       rw [ihp hΓ true _ hp' ρ y hy, Option.map_some]
-  | idF hA hC hℓ ha hb ihA iha ihb =>
+  | idF hA hC ha hb ihA iha ihb =>
     intro hΓ m t' hst ρ w hw
     cases hst with
-    | rule hr => exact hRa hΓ hr (.idF hA hC hℓ ha hb) hw
+    | rule hr => exact hRa hΓ hr (.idF hA hC ha hb) hw
     | ident₁ _ =>
       simp only [SModel.interp] at hw ⊢
       exact hw
@@ -432,10 +433,10 @@ theorem Bidir.sInv (hW : E.WF) (h₀ : E'.AnnotatedBy E) (hK : E'.KTyped E'.rule
       have hnp' := mt hP.mpr hnp
       simp only [SModel.interp, SModel.ifProof_neg hnp, SModel.ifProof_neg hnp'] at hw ⊢
       exact hw
-  | infAnn hA hC hℓ ha ihA iha =>
+  | infAnn hA hC ha ihA iha =>
     intro hΓ m t' hst ρ w hw
     cases hst with
-    | rule hr => exact hRa hΓ hr (.infAnn hA hC hℓ ha) hw
+    | rule hr => exact hRa hΓ hr (.infAnn hA hC ha) hw
     | annInf _ _ =>
       simp only [SModel.interp] at hw
       exact hw
@@ -448,12 +449,12 @@ theorem Bidir.sInv (hW : E.WF) (h₀ : E'.AnnotatedBy E) (hK : E'.KTyped E'.rule
     | ann₂ _ =>
       simp only [SModel.interp] at hw ⊢
       exact hw
-  | chkLam hCD hDℓ hℓ₀ hCpi hpi hA hC' hℓ' hAA' hb ihCD ihpi ihA ihb =>
+  | chkLam hCD hDℓ hCpi hpi hA hC' hAA' hb ihCD ihpi ihA ihb =>
     rename_i Γ A b C D A' B C' ℓ₀ ℓ ℓ'
     intro hΓ t' hst ρ w hw
     have hchk : Chk E' E'.rules U k1 Γ (lam A b) C :=
-      .chkLam hCD hDℓ hℓ₀ hCpi hpi hA hC' hℓ' hAA' hb
-    have hΓA : KWfCtx E' E'.rules U k1 (A :: Γ) := .cons hΓ ⟨_, _, hA, hC', hℓ'⟩
+      .chkLam hCD hDℓ hCpi hpi hA hC' hAA' hb
+    have hΓA : KWfCtx E' E'.rules U k1 (A :: Γ) := .cons hΓ ⟨_, _, hA, hC'⟩
     have hP := KIsProof.redA_chk_env hW h₀ hK hKB hI (lv := lv) hΓ hchk hst
     refine SModel.step_of_sorts hE hK hS hL hJ hP (fun hnp hw ↦ ?_) hw
     have hnp' := mt hP.mpr hnp
@@ -471,12 +472,19 @@ theorem Bidir.sInv (hW : E.WF) (h₀ : E'.AnnotatedBy E) (hK : E'.KTyped E'.rule
       obtain ⟨a, ha, hrest⟩ := Option.bind_eq_some_iff.mp hw
       obtain ⟨g, hg, rfl⟩ := Option.map_eq_some_iff.mp hrest
       obtain ⟨g', hg', hgg'⟩ := SModel.fam_forward hg fun v _ y hy ↦
+        ihb hΓA _ hb'.to_chk (SemEnv.push ρ v) y hy
+      rw [ha, Option.bind_some, hg', Option.map_some, M.lam_ext a g' g hgg']
+    | lam₂Chk _ hb' =>
+      simp only [SModel.interp, SModel.ifProof_neg hnp, SModel.ifProof_neg hnp'] at hw ⊢
+      obtain ⟨a, ha, hrest⟩ := Option.bind_eq_some_iff.mp hw
+      obtain ⟨g, hg, rfl⟩ := Option.map_eq_some_iff.mp hrest
+      obtain ⟨g', hg', hgg'⟩ := SModel.fam_forward hg fun v _ y hy ↦
         ihb hΓA _ hb' (SemEnv.push ρ v) y hy
       rw [ha, Option.bind_some, hg', Option.map_some, M.lam_ext a g' g hgg']
-  | chkPair hCD hDℓ hℓ₀ hCs hsig ha hb ihCD ihsig iha ihb =>
+  | chkPair hCD hDℓ hCs hsig ha hb ihCD ihsig iha ihb =>
     rename_i Γ a b C D A B ℓ₀ ℓ
     intro hΓ t' hst ρ w hw
-    have hchk : Chk E' E'.rules U k1 Γ (pair a b) C := .chkPair hCD hDℓ hℓ₀ hCs hsig ha hb
+    have hchk : Chk E' E'.rules U k1 Γ (pair a b) C := .chkPair hCD hDℓ hCs hsig ha hb
     have hP := KIsProof.redA_chk_env hW h₀ hK hKB hI (lv := lv) hΓ hchk hst
     refine SModel.step_of_sorts hE hK hS hL hJ hP (fun hnp hw ↦ ?_) hw
     have hnp' := mt hP.mpr hnp
@@ -492,18 +500,140 @@ theorem Bidir.sInv (hW : E.WF) (h₀ : E'.AnnotatedBy E) (hK : E'.KTyped E'.rule
       obtain ⟨x, hx, hrest⟩ := Option.bind_eq_some_iff.mp hw
       obtain ⟨y, hy, rfl⟩ := Option.map_eq_some_iff.mp hrest
       rw [hx, Option.bind_some, ihb hΓ _ hb' ρ y hy, Option.map_some]
-  | chkRefl hCD hDℓ hℓ₀ hCid hid ha hxa hay ihCD ihid iha =>
+  | chkRefl hCD hDℓ hCid hid ha hxa hay ihCD ihid iha =>
     intro hΓ t' hst ρ w hw
     cases hst with
     | rule hr => exact (Env.RulesA.shape hr).elim
     | refl₁ _ =>
       simp only [SModel.interp] at hw ⊢
       exact hw
-  | chkSub hBD hDℓ hℓ₀ hinf hsub ihBD ihinf ihsub =>
+  | chkSub hBD hDℓ hinf hsub ihBD ihinf ihsub =>
     intro hΓ t' hst ρ w hw
     exact ihinf hΓ false t' hst ρ w hw
-  | chkSing _ _ _ _ _ _ _ _ _ _ _ iha => exact iha
-  | chkJoin _ _ _ _ _ _ _ _ _ _ _ _ _ _ iha => exact iha
+  | chkSing _ _ _ _ _ _ _ _ _ _ iha => exact iha
+  | chkJoin _ _ _ _ _ _ _ _ _ _ _ _ _ iha => exact iha
+  | recEmptyF hk hw' =>
+    intro hΓ m t' hst ρ w hw
+    cases hst with
+    | rule hr => exact hRa hΓ hr (.recEmptyF hk hw') hw
+  | recConsF hk hA hC hu hR hRs hl ihA ihR =>
+    rename_i Γ l A R C₁ u w₀
+    intro hΓ m t' hst ρ w hw
+    have hΓA : KWfCtx E' E'.rules U k1 (A :: Γ) := .cons hΓ ⟨_, _, hA, hC⟩
+    cases hst with
+    | rule hr => exact hRa hΓ hr (.recConsF hk hA hC hu hR hRs hl) hw
+    | recCons₁ hA' =>
+      simp only [SModel.interp] at hw ⊢
+      obtain ⟨a, ha, hrest⟩ := Option.bind_eq_some_iff.mp hw
+      rw [ihA hΓ true _ hA' ρ a ha, Option.bind_some,
+        SModel.fam_congr fun v ↦ SModel.interp_ctxJoin M cv lv hS hL R
+          (.cons (hstep hA').symm (CtxJoin.refl Γ)) _]
+      exact hrest
+    | recCons₂ hR' =>
+      simp only [SModel.interp] at hw ⊢
+      obtain ⟨a, ha, hrest⟩ := Option.bind_eq_some_iff.mp hw
+      obtain ⟨g, hg, rfl⟩ := Option.map_eq_some_iff.mp hrest
+      obtain ⟨g', hg', hgg'⟩ := SModel.fam_forward hg fun v _ y hy ↦
+        ihR hΓA true _ hR' (SemEnv.push ρ v) y hy
+      rw [ha, Option.bind_some, hg', Option.map_some, M.recCons_ext l a g' g hgg']
+  | infProj hk hr hC hR hRs hf ihr ihR =>
+    rename_i Γ r C R A l w₀
+    intro hΓ m t' hst ρ w hw
+    have hproj : Inf E' E'.rules U k1 Γ (proj r l) A := .infProj hk hr hC hR hRs hf
+    have hP := hPinf m hΓ hproj hst
+    refine SModel.step_of_sorts hE hK hS hL hJ hP (fun hnp hw ↦ ?_) hw
+    have hnr : ¬ KIsProof E' E'.rules U k1 lv Γ r :=
+      KIsProof.not_of_inf_succ hE hK hS hL hJ hΓ hr hC hR (RuleSet.DefEq.refl _)
+    cases hst with
+    | rule hr' => exact hRa hΓ hr' hproj hw
+    | projHitAnn _ a r' A₀ A₁ _ ht _ _ _ _ =>
+      have he : LEquiv r.erase (rvalCons l a r').erase := by
+        rw [← ht, erase_stripAnn]
+        exact LEquiv.refl _
+      have hnv : ¬ KIsProof E' E'.rules U k1 lv Γ (rvalCons l a r') := fun h ↦
+        hnr (KIsProof.congr hS hL (CtxJoin.refl Γ) he.symm h)
+      simp only [SModel.interp, SModel.ifProof_neg hnp] at hw ⊢
+      rw [SModel.interp_congr M cv lv hS hL (CtxJoin.refl Γ) he ρ] at hw
+      simp only [SModel.interp, SModel.ifProof_neg hnv] at hw
+      obtain ⟨y, hy, rfl⟩ := Option.map_eq_some_iff.mp hw
+      obtain ⟨x, hx, hrest⟩ := Option.bind_eq_some_iff.mp hy
+      obtain ⟨z, -, rfl⟩ := Option.map_eq_some_iff.mp hrest
+      rw [M.proj_rvalCons_eq]
+      exact hx
+    | projMissAnn _ a r' R₀ B A₁ k _ hne ht _ _ _ _ _ _ _ =>
+      have he : LEquiv r.erase (rvalCons k a r').erase := by
+        rw [← ht, erase_stripAnn]
+        exact LEquiv.refl _
+      have hnv : ¬ KIsProof E' E'.rules U k1 lv Γ (rvalCons k a r') := fun h ↦
+        hnr (KIsProof.congr hS hL (CtxJoin.refl Γ) he.symm h)
+      have hnp' : ¬ KIsProof E' E'.rules U k1 lv Γ (proj (ann r' R₀) l) := fun h ↦
+        hnp (hP.mpr (KIsProof.congr hS hL (CtxJoin.refl Γ) (LEquiv.refl _) h))
+      simp only [SModel.interp, SModel.ifProof_neg hnp, SModel.ifProof_neg hnp'] at hw ⊢
+      rw [SModel.interp_congr M cv lv hS hL (CtxJoin.refl Γ) he ρ] at hw
+      simp only [SModel.interp, SModel.ifProof_neg hnv] at hw
+      obtain ⟨y, hy, rfl⟩ := Option.map_eq_some_iff.mp hw
+      obtain ⟨x, -, hrest⟩ := Option.bind_eq_some_iff.mp hy
+      obtain ⟨z, hz, rfl⟩ := Option.map_eq_some_iff.mp hrest
+      rw [M.proj_rvalCons_ne x z hne, hz, Option.map_some]
+    | proj₁ hr' =>
+      have hnp' := mt hP.mpr hnp
+      simp only [SModel.interp, SModel.ifProof_neg hnp, SModel.ifProof_neg hnp'] at hw ⊢
+      obtain ⟨y, hy, rfl⟩ := Option.map_eq_some_iff.mp hw
+      rw [ihr hΓ true _ hr' ρ y hy, Option.map_some]
+  | chkRvalEmpty hk hCD hDℓ hCe hw' ihCD =>
+    intro hΓ t' hst ρ w hw
+    cases hst with
+    | rule hr => exact (Env.RulesA.shape hr).elim
+  | chkRvalConsHit hk hCD hDℓ hCe hRt ha hr ihCD ihRt iha ihr =>
+    rename_i Γ l a r C D A R ℓ₀ w₀
+    intro hΓ t' hst ρ w hw
+    have hchk : Chk E' E'.rules U k1 Γ (rvalCons l a r) C :=
+      .chkRvalConsHit hk hCD hDℓ hCe hRt ha hr
+    have hP := KIsProof.redA_chk_env hW h₀ hK hKB hI (lv := lv) hΓ hchk hst
+    refine SModel.step_of_sorts hE hK hS hL hJ hP (fun hnp hw ↦ ?_) hw
+    have hnp' := mt hP.mpr hnp
+    cases hst with
+    | rule hr' => exact (Env.RulesA.shape hr').elim
+    | rvalCons₁ ha' =>
+      simp only [SModel.interp, SModel.ifProof_neg hnp, SModel.ifProof_neg hnp'] at hw ⊢
+      obtain ⟨x, hx, hrest⟩ := Option.bind_eq_some_iff.mp hw
+      rw [iha hΓ _ ha'.to_chk ρ x hx, Option.bind_some]
+      exact hrest
+    | rvalCons₁Chk _ ha' =>
+      simp only [SModel.interp, SModel.ifProof_neg hnp, SModel.ifProof_neg hnp'] at hw ⊢
+      obtain ⟨x, hx, hrest⟩ := Option.bind_eq_some_iff.mp hw
+      rw [iha hΓ _ ha' ρ x hx, Option.bind_some]
+      exact hrest
+    | rvalCons₂ hr' =>
+      simp only [SModel.interp, SModel.ifProof_neg hnp, SModel.ifProof_neg hnp'] at hw ⊢
+      obtain ⟨x, hx, hrest⟩ := Option.bind_eq_some_iff.mp hw
+      obtain ⟨y, hy, rfl⟩ := Option.map_eq_some_iff.mp hrest
+      rw [hx, Option.bind_some, ihr hΓ _ hr' ρ y hy, Option.map_some]
+  | chkRvalConsExtra hk hCD hDℓ hCR hR hrec hfresh ha hTT₀ hT₀ hUT hu hr ihCD ihR iha ihT₀ ihr =>
+    rename_i Γ l a r C D T T₀ UT R ℓ₀ u w₀
+    intro hΓ t' hst ρ w hw
+    have hchk : Chk E' E'.rules U k1 Γ (rvalCons l a r) C :=
+      .chkRvalConsExtra hk hCD hDℓ hCR hR hrec hfresh ha hTT₀ hT₀ hUT hu hr
+    have hP := KIsProof.redA_chk_env hW h₀ hK hKB hI (lv := lv) hΓ hchk hst
+    refine SModel.step_of_sorts hE hK hS hL hJ hP (fun hnp hw ↦ ?_) hw
+    have hnp' := mt hP.mpr hnp
+    cases hst with
+    | rule hr' => exact (Env.RulesA.shape hr').elim
+    | rvalCons₁ ha' =>
+      simp only [SModel.interp, SModel.ifProof_neg hnp, SModel.ifProof_neg hnp'] at hw ⊢
+      obtain ⟨x, hx, hrest⟩ := Option.bind_eq_some_iff.mp hw
+      rw [iha hΓ true _ ha' ρ x hx, Option.bind_some]
+      exact hrest
+    | rvalCons₁Chk hni _ => exact (hni _ ha).elim
+    | rvalCons₂ hr' =>
+      simp only [SModel.interp, SModel.ifProof_neg hnp, SModel.ifProof_neg hnp'] at hw ⊢
+      obtain ⟨x, hx, hrest⟩ := Option.bind_eq_some_iff.mp hw
+      obtain ⟨y, hy, rfl⟩ := Option.map_eq_some_iff.mp hrest
+      rw [hx, Option.bind_some, ihr hΓ _ hr' ρ y hy, Option.map_some]
+  | chkClassMem hk hT hD hTc hc ihT =>
+    intro hΓ t' hst ρ w hw
+    cases hst with
+    | rule hr => exact (Env.RulesA.kg_not_red hc.choose_spec.1 hr).elim
   | subConv _ => trivial
   | subCum _ _ _ _ _ => trivial
   | subPi => trivial
@@ -512,6 +642,10 @@ theorem Bidir.sInv (hW : E.WF) (h₀ : E'.AnnotatedBy E) (hK : E'.KTyped E'.rule
   | subJoinI => trivial
   | subJoinL => trivial
   | subSing => trivial
+  | subRec => trivial
+  | subClassSet => trivial
+  | subClassVar => trivial
+  | subRef => trivial
 
 /-- Many annotated steps keep a defined value of an inferring term. -/
 theorem RedAStar.sInv (hW : E.WF) (h₀ : E'.AnnotatedBy E) (hK : E'.KTyped E'.rules k1)

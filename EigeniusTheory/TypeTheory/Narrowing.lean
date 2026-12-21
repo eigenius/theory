@@ -246,17 +246,76 @@ theorem Derivable.narrow (hE : E.ClosedTypes) {j : Judgment} (h : Derivable E S 
     simp only [Judgment.ctxOf] at hΔ
     subst hΔ
     exact .subJoinI hj (ih₁ rfl hsub hA') (ih₂ rfl hsub hA') hT
-  | subJoinL hj _ _ hB hc _ _ ih₁ ih₂ ih₃ ih₄ =>
+  | subJoinL hj _ _ hB _ _ ih₁ ih₂ ih₃ ih₄ =>
     intro Δ Γ A A' ℓ hΔ hsub hA'
     simp only [Judgment.ctxOf] at hΔ
     subst hΔ
-    exact .subJoinL hj (ih₁ rfl hsub hA') (ih₂ rfl hsub hA') hB hc (ih₃ rfl hsub hA')
+    exact .subJoinL hj (ih₁ rfl hsub hA') (ih₂ rfl hsub hA') hB (ih₃ rfl hsub hA')
       (ih₄ rfl hsub hA')
-  | subSing hs _ _ hB hc _ ih₁ ih₂ ih₃ =>
+  | subSing hs _ _ hB _ ih₁ ih₂ ih₃ =>
     intro Δ Γ A A' ℓ hΔ hsub hA'
     simp only [Judgment.ctxOf] at hΔ
     subst hΔ
-    exact .subSing hs (ih₁ rfl hsub hA') (ih₂ rfl hsub hA') hB hc (ih₃ rfl hsub hA')
+    exact .subSing hs (ih₁ rfl hsub hA') (ih₂ rfl hsub hA') hB (ih₃ rfl hsub hA')
+  | recEmptyF _ hw ih =>
+    intro Δ Γ A A' ℓ hΔ hsub hA'
+    simp only [Judgment.ctxOf] at hΔ
+    subst hΔ
+    exact .recEmptyF (ih rfl hsub hA') hw
+  | recConsF _ hu _ hR hmem ih₁ ih₂ =>
+    intro Δ Γ A A' ℓ hΔ hsub hA'
+    simp only [Judgment.ctxOf] at hΔ
+    subst hΔ
+    exact .recConsF (ih₁ rfl hsub hA') hu (ih₂ (Δ := _ :: Δ) rfl hsub hA') hR hmem
+  | rvalEmpty _ hw ih =>
+    intro Δ Γ A A' ℓ hΔ hsub hA'
+    simp only [Judgment.ctxOf] at hΔ
+    subst hΔ
+    exact .rvalEmpty (ih rfl hsub hA') hw
+  | rvalConsHit _ _ _ ih₁ ih₂ ih₃ =>
+    intro Δ Γ A A' ℓ hΔ hsub hA'
+    simp only [Judgment.ctxOf] at hΔ
+    subst hΔ
+    exact .rvalConsHit (ih₁ rfl hsub hA') (ih₂ rfl hsub hA') (ih₃ rfl hsub hA')
+  | rvalConsExtra _ _ hu _ hR hmem ih₁ ih₂ ih₃ =>
+    intro Δ Γ A A' ℓ hΔ hsub hA'
+    simp only [Judgment.ctxOf] at hΔ
+    subst hΔ
+    exact .rvalConsExtra (ih₁ rfl hsub hA') (ih₂ rfl hsub hA') hu (ih₃ rfl hsub hA') hR hmem
+  | recE _ hR hf ih =>
+    intro Δ Γ A A' ℓ hΔ hsub hA'
+    simp only [Judgment.ctxOf] at hΔ
+    subst hΔ
+    exact .recE (ih rfl hsub hA') hR hf
+  | @subRec Γ₀ w w' fs fs' _ _ hw hsub' _ ih₁ ih₂ ih₃ =>
+    intro Δ Γ A A' ℓ hΔ hsub hA'
+    simp only [Judgment.ctxOf] at hΔ
+    subst hΔ
+    refine .subRec (ih₁ rfl hsub hA') (ih₂ rfl hsub hA') hw hsub' fun j l A₁ i A₂ hj hi ↦ ?_
+    have hih := ih₃ j l A₁ i A₂ hj hi (Δ := recTel fs ++ Δ)
+      (by simp only [Judgment.ctxOf, List.append_assoc]) hsub hA'
+    simpa [Judgment.withCtx, List.append_assoc] using hih
+  | classMem _ hc ih =>
+    intro Δ Γ A A' ℓ hΔ hsub hA'
+    simp only [Judgment.ctxOf] at hΔ
+    subst hΔ
+    exact .classMem (ih rfl hsub hA') hc
+  | subClassSet _ hc ih =>
+    intro Δ Γ A A' ℓ hΔ hsub hA'
+    simp only [Judgment.ctxOf] at hΔ
+    subst hΔ
+    exact .subClassSet (ih rfl hsub hA') hc
+  | subClassVar hc _ ih =>
+    intro Δ Γ A A' ℓ hΔ hsub hA'
+    simp only [Judgment.ctxOf] at hΔ
+    subst hΔ
+    exact .subClassVar hc (ih rfl hsub hA')
+  | subRef hr hl hl' hR hR' hcs hcs' hC hC' _ _ _ hanc ih₁ ih₂ ih₃ =>
+    intro Δ Γ A A' ℓ hΔ hsub hA'
+    simp only [Judgment.ctxOf] at hΔ
+    subst hΔ
+    exact .subRef hr hl hl' hR hR' hcs hcs' hC hC' (ih₁ rfl hsub hA') (ih₂ rfl hsub hA')
+      (ih₃ rfl hsub hA') hanc
 
 /-- Narrowing of the innermost entry: from `Γ, x:A ⊢ b : B`, `Γ ⊢ A' ⊑ A`, and `A'` a type
 follows `Γ, x:A' ⊢ b : B`. -/

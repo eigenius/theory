@@ -18,7 +18,9 @@ Weak-head reduction is contained in reduction and deterministic (`WhStep.toRed`,
 `lem:checking-wh`). A term without weak-head step is a weak-head normal form in the sense of
 `Rigid`: a step of it is a step of a component, and its reduct is again without weak-head step
 and reflects the spines of constants (`Whnf.step`), so every reduct is taken componentwise
-(`Whnf.rigid`, `lem:checking-whnf-stable`). On a strongly normalizing term weak-head reduction
+(`Whnf.rigid`, `lem:checking-whnf-stable`). A reduct of a term without weak-head step, and a term
+identical to one up to the equivalence of levels, has no weak-head step (`Whnf.redStar`,
+`Whnf.lequiv`). On a strongly normalizing term weak-head reduction
 reaches a normal form, and the relation from a term to it is a weak-head normalization strategy
 in the sense of the conversion test (`whStrategy`).
 -/
@@ -397,11 +399,12 @@ theorem Whnf.step (hW : S.WHShape) {w w' : Term} (h : S.Red w w') (hw : S.Whnf w
       ⟨rfl, rfl, nofun, .cons .refl (.cons (.single h) (.cons .refl .nil))⟩, spineRefl_of_not nofun⟩
   | ident₃ h => exact ⟨whnf_ident _ _ _,
       ⟨rfl, rfl, nofun, .cons .refl (.cons .refl (.cons (.single h) .nil))⟩, spineRefl_of_not nofun⟩
-  | refl₁ h => exact ⟨whnf_refl _, ⟨rfl, rfl, nofun, .cons (.single h) .nil⟩, spineRefl_of_not nofun⟩
-  | recCons₁ h => exact ⟨whnf_recCons _ _ _, ⟨rfl, rfl, nofun, .cons (.single h) (.cons .refl .nil)⟩,
-      spineRefl_of_not nofun⟩
-  | recCons₂ h => exact ⟨whnf_recCons _ _ _, ⟨rfl, rfl, nofun, .cons .refl (.cons (.single h) .nil)⟩,
-      spineRefl_of_not nofun⟩
+  | refl₁ h =>
+    exact ⟨whnf_refl _, ⟨rfl, rfl, nofun, .cons (.single h) .nil⟩, spineRefl_of_not nofun⟩
+  | recCons₁ h => exact ⟨whnf_recCons _ _ _,
+      ⟨rfl, rfl, nofun, .cons (.single h) (.cons .refl .nil)⟩, spineRefl_of_not nofun⟩
+  | recCons₂ h => exact ⟨whnf_recCons _ _ _,
+      ⟨rfl, rfl, nofun, .cons .refl (.cons (.single h) .nil)⟩, spineRefl_of_not nofun⟩
   | rvalCons₁ h => exact ⟨whnf_rvalCons _ _ _,
       ⟨rfl, rfl, nofun, .cons (.single h) (.cons .refl .nil)⟩, spineRefl_of_not nofun⟩
   | rvalCons₂ h => exact ⟨whnf_rvalCons _ _ _,
@@ -576,6 +579,90 @@ theorem Whnf.rigid (hW : S.WHShape) {w : Term} (hw : S.Whnf w) : S.Rigid w := by
       obtain ⟨hv, hc', -⟩ := Whnf.step hW hs hu
       exact ⟨hv, hc.trans hc'⟩
   exact fun u hu ↦ (key u hu).2
+
+/-- `lem:checking-whnf-stable`: a reduct of a term without weak-head step has no weak-head
+step. -/
+theorem Whnf.redStar (hW : S.WHShape) {w u : Term} (hw : S.Whnf w) (h : S.RedStar w u) :
+    S.Whnf u := by
+  induction h with
+  | refl => exact hw
+  | tail _ hs ih => exact (Whnf.step hW hs ih).1
+
+/-! ### Weak-head steps up to the equivalence of levels -/
+
+/-- A term identical, up to the equivalence of levels, to a term with a step at the root has a
+step at the root. -/
+theorem RootStep.lequiv (hL : S.LevelCompat) {t u t' : Term} (h : S.RootStep t u)
+    (ht : LEquiv t t') : ∃ u', S.RootStep t' u' := by
+  cases h with
+  | beta A b a =>
+    cases ht with | app hf _ => cases hf with | lam _ _ => exact ⟨_, .beta _ _ _⟩
+  | fstPair a b =>
+    cases ht with | fst hp => cases hp with | pair _ _ => exact ⟨_, .fstPair _ _⟩
+  | sndPair a b =>
+    cases ht with | snd hp => cases hp with | pair _ _ => exact ⟨_, .sndPair _ _⟩
+  | annE a A => cases ht with | ann _ _ => exact ⟨_, .annE _ _⟩
+  | jRefl a C d b a' =>
+    cases ht with
+    | jelim _ _ _ _ hp => cases hp with | reflC _ => exact ⟨_, .jRefl _ _ _ _ _⟩
+  | projHit l a r =>
+    cases ht with
+    | proj _ hr => cases hr with | rvalCons _ _ _ => exact ⟨_, .projHit l _ _⟩
+  | projMiss hne a r =>
+    cases ht with
+    | proj _ hr => cases hr with | rvalCons _ _ _ => exact ⟨_, .projMiss hne _ _⟩
+  | rule hR =>
+    obtain ⟨u', hR', -⟩ := hL hR ht
+    exact ⟨u', .rule hR'⟩
+
+/-- A term identical, up to the equivalence of levels, to a term with a weak-head step has a
+weak-head step. -/
+theorem WhStep.lequiv (hL : S.LevelCompat) {t u t' : Term} (h : S.WhStep t u)
+    (ht : LEquiv t t') : ∃ u', S.WhStep t' u' := by
+  induction h generalizing t' with
+  | root h =>
+    obtain ⟨u', h'⟩ := h.lequiv hL ht
+    exact ⟨u', .root h'⟩
+  | app _ ih =>
+    cases ht with
+    | app hf _ =>
+      obtain ⟨_, h'⟩ := ih hf
+      exact ⟨_, .app h'⟩
+  | fst _ ih =>
+    cases ht with
+    | fst hp =>
+      obtain ⟨_, h'⟩ := ih hp
+      exact ⟨_, .fst h'⟩
+  | snd _ ih =>
+    cases ht with
+    | snd hp =>
+      obtain ⟨_, h'⟩ := ih hp
+      exact ⟨_, .snd h'⟩
+  | proj _ ih =>
+    cases ht with
+    | proj _ hr =>
+      obtain ⟨_, h'⟩ := ih hr
+      exact ⟨_, .proj h'⟩
+  | jelim _ ih =>
+    cases ht with
+    | jelim _ _ _ _ hp =>
+      obtain ⟨_, h'⟩ := ih hp
+      exact ⟨_, .jelim h'⟩
+  | major hf har _ ih =>
+    cases ht with
+    | app hf' hm =>
+      subst hf
+      obtain ⟨ls', as', rfl, -, has⟩ := LEquiv.mkApp_const_inv hf'
+      obtain ⟨_, h'⟩ := ih hm
+      exact ⟨_, .major rfl (has.1 ▸ har) h'⟩
+
+/-- A term identical, up to the equivalence of levels, to a term without weak-head step has no
+weak-head step. -/
+theorem Whnf.lequiv (hL : S.LevelCompat) {w w' : Term} (hw : S.Whnf w) (h : LEquiv w' w) :
+    S.Whnf w' := by
+  intro u hu
+  obtain ⟨u', hu'⟩ := hu.lequiv hL h
+  exact hw u' hu'
 
 /-! ### The strategy -/
 

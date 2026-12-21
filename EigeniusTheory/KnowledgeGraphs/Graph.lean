@@ -26,9 +26,12 @@ of membership for a finite graph. Named subsumption, value-type subsumption, and
 subsumption are sound by coinduction, and a valid resource inhabits its own record type refined
 by its declared classes. Enumerations are joins of singletons over IRIs.
 
-The rules that extend the kernel of Chapter 2 by these formers, and the model of
-`thm:kg-model`, are not formalized; the definitions and results here are the TTR-level
-semantics the chapter's rules are proved sound against.
+The kernel of Chapter 2 is extended by record types, the universe `Class`, and refinements in
+`TypeTheory/Typing.lean` and `TypeTheory/Bidirectional.lean`, with the model of `thm:kg-model` in
+`TypeTheory/SEnvKG.lean`. The definitions and results here are the TTR-level semantics of the
+chapter, stated on the witness judgment over a graph and not on the kernel's judgments. The
+kernel's record types are connected to the canonical order of `KnowledgeGraphs/Canonical.lean` in
+`TypeTheory/RecCanonical.lean`.
 -/
 
 @[expose] public section

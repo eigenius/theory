@@ -64,6 +64,12 @@ theorem BidirJ.ident_inv {Γ : Ctx} {A x y T : Term} (h : BidirJ E U (.inf Γ (i
   cases h with
   | idF _ _ _ hx hy => exact ⟨hx, hy⟩
 
+private theorem Env.TypeSort.of_false {S : RuleSet} {D : Term} {ℓ : Level}
+    (h : E.TypeSort S U false D ℓ) : S.DefEq D (Term.sort ℓ) ∧ ℓ.WF U := by
+  rcases h with h | ⟨hk, _⟩
+  · exact h
+  · exact absurd hk Bool.false_ne_true
+
 /-- Every derivation of K₀ in a well-formed context is a derivation of K₀ᴶ, given the
 equivalence of the two conversions (the typed-equality route of the remark after
 `thm:mltt-k0-consistency`). -/
@@ -81,77 +87,89 @@ theorem Bidir.toJ (hJB : JoinBridge E U) (hE : E.ClosedTypes) (hK : E.KTyped E.r
   | const hc hlen hwf =>
     intro _
     exact .const hc hlen hwf
-  | piF hA hC₁ hℓ₁ hB hC₂ hℓ₂ ihA ihB =>
+  | piF hA hC₁ hB hC₂ ihA ihB =>
     intro hΓ
-    have hΓ' : KWfCtx E E.rules U false (_ :: _) := .cons hΓ ⟨_, _, hA, hC₁, hℓ₁⟩
-    obtain ⟨_, e₁⟩ := hJB.types hΓ (Inf.valid hE hK hS hL hΓ hA) (KType.sort hℓ₁) hC₁
-    obtain ⟨_, e₂⟩ := hJB.types hΓ' (Inf.valid hE hK hS hL hΓ' hB) (KType.sort hℓ₂) hC₂
+    obtain ⟨hC₁', hℓ₁⟩ := Env.TypeSort.of_false hC₁
+    obtain ⟨hC₂', hℓ₂⟩ := Env.TypeSort.of_false hC₂
+    have hΓ' : KWfCtx E E.rules U false (_ :: _) := .cons hΓ ⟨_, _, hA, hC₁⟩
+    obtain ⟨_, e₁⟩ := hJB.types hΓ (Inf.valid hE hK hS hL hΓ hA) (KType.sort hℓ₁) hC₁'
+    obtain ⟨_, e₂⟩ := hJB.types hΓ' (Inf.valid hE hK hS hL hΓ' hB) (KType.sort hℓ₂) hC₂'
     exact .piF (ihA hΓ) e₁ hℓ₁ (ihB hΓ') e₂ hℓ₂
-  | infLam hA hC hℓ _ ihA ihb =>
+  | infLam hA hC _ ihA ihb =>
     intro hΓ
-    have hΓ' : KWfCtx E E.rules U false (_ :: _) := .cons hΓ ⟨_, _, hA, hC, hℓ⟩
-    obtain ⟨_, e⟩ := hJB.types hΓ (Inf.valid hE hK hS hL hΓ hA) (KType.sort hℓ) hC
+    obtain ⟨hC', hℓ⟩ := Env.TypeSort.of_false hC
+    have hΓ' : KWfCtx E E.rules U false (_ :: _) := .cons hΓ ⟨_, _, hA, hC⟩
+    obtain ⟨_, e⟩ := hJB.types hΓ (Inf.valid hE hK hS hL hΓ hA) (KType.sort hℓ) hC'
     exact .infLam (ihA hΓ) e hℓ (ihb hΓ')
   | infApp hf hC hpi _ ihf ihpi iha =>
     intro hΓ
     obtain ⟨_, e⟩ := hJB.types hΓ (Inf.valid hE hK hS hL hΓ hf)
-      ⟨_, _, hpi, RuleSet.DefEq.refl _, Inf.pi_sort_wf hpi⟩ hC
+      ⟨_, _, hpi, .sort (RuleSet.DefEq.refl _) (Inf.pi_sort_wf hpi)⟩ hC
     exact .infApp (ihf hΓ) e (ihpi hΓ) (iha hΓ)
-  | sigmaF hA hC₁ hℓ₁ hB hC₂ hℓ₂ ihA ihB =>
+  | sigmaF hA hC₁ hB hC₂ ihA ihB =>
     intro hΓ
-    have hΓ' : KWfCtx E E.rules U false (_ :: _) := .cons hΓ ⟨_, _, hA, hC₁, hℓ₁⟩
-    obtain ⟨_, e₁⟩ := hJB.types hΓ (Inf.valid hE hK hS hL hΓ hA) (KType.sort hℓ₁) hC₁
-    obtain ⟨_, e₂⟩ := hJB.types hΓ' (Inf.valid hE hK hS hL hΓ' hB) (KType.sort hℓ₂) hC₂
+    obtain ⟨hC₁', hℓ₁⟩ := Env.TypeSort.of_false hC₁
+    obtain ⟨hC₂', hℓ₂⟩ := Env.TypeSort.of_false hC₂
+    have hΓ' : KWfCtx E E.rules U false (_ :: _) := .cons hΓ ⟨_, _, hA, hC₁⟩
+    obtain ⟨_, e₁⟩ := hJB.types hΓ (Inf.valid hE hK hS hL hΓ hA) (KType.sort hℓ₁) hC₁'
+    obtain ⟨_, e₂⟩ := hJB.types hΓ' (Inf.valid hE hK hS hL hΓ' hB) (KType.sort hℓ₂) hC₂'
     exact .sigmaF (ihA hΓ) e₁ hℓ₁ (ihB hΓ') e₂ hℓ₂
   | infFst hp hC hsig ihp ihsig =>
     intro hΓ
     obtain ⟨_, e⟩ := hJB.types hΓ (Inf.valid hE hK hS hL hΓ hp)
-      ⟨_, _, hsig, RuleSet.DefEq.refl _, Inf.sigma_sort_wf hsig⟩ hC
+      ⟨_, _, hsig, .sort (RuleSet.DefEq.refl _) (Inf.sigma_sort_wf hsig)⟩ hC
     exact .infFst (ihp hΓ) e (ihsig hΓ)
   | infSnd hp hC hsig ihp ihsig =>
     intro hΓ
     obtain ⟨_, e⟩ := hJB.types hΓ (Inf.valid hE hK hS hL hΓ hp)
-      ⟨_, _, hsig, RuleSet.DefEq.refl _, Inf.sigma_sort_wf hsig⟩ hC
+      ⟨_, _, hsig, .sort (RuleSet.DefEq.refl _) (Inf.sigma_sort_wf hsig)⟩ hC
     exact .infSnd (ihp hΓ) e (ihsig hΓ)
-  | idF hA hC hℓ _ _ ihA iha ihb =>
+  | idF hA hC _ _ ihA iha ihb =>
     intro hΓ
-    obtain ⟨_, e⟩ := hJB.types hΓ (Inf.valid hE hK hS hL hΓ hA) (KType.sort hℓ) hC
+    obtain ⟨hC', hℓ⟩ := Env.TypeSort.of_false hC
+    obtain ⟨_, e⟩ := hJB.types hΓ (Inf.valid hE hK hS hL hΓ hA) (KType.sort hℓ) hC'
     exact .idF (ihA hΓ) e hℓ (iha hΓ) (ihb hΓ)
   | infJ hC hT hTpi _ _ _ _ ihC ihTpi _ ihd ihb ihp =>
     intro hΓ
     obtain ⟨_, e⟩ := hJB.types hΓ (Inf.valid hE hK hS hL hΓ hC)
-      ⟨_, _, hTpi, RuleSet.DefEq.refl _, Inf.pi_sort_wf hTpi⟩ hT
+      ⟨_, _, hTpi, .sort (RuleSet.DefEq.refl _) (Inf.pi_sort_wf hTpi)⟩ hT
     exact .infJ (ihC hΓ) e (ihTpi hΓ) (ihd hΓ) (ihb hΓ) (ihp hΓ)
-  | infAnn hA hC hℓ _ ihA iha =>
+  | infAnn hA hC _ ihA iha =>
     intro hΓ
-    obtain ⟨_, e⟩ := hJB.types hΓ (Inf.valid hE hK hS hL hΓ hA) (KType.sort hℓ) hC
+    obtain ⟨hC', hℓ⟩ := Env.TypeSort.of_false hC
+    obtain ⟨_, e⟩ := hJB.types hΓ (Inf.valid hE hK hS hL hΓ hA) (KType.sort hℓ) hC'
     exact .infAnn (ihA hΓ) e hℓ (iha hΓ)
-  | chkLam hC hD hℓ₀ hCpi hpi hA hC' hℓ' hAA' _ ihC ihpi ihA ihb =>
+  | chkLam hC hD hCpi hpi hA hC' hAA' _ ihC ihpi ihA ihb =>
     intro hΓ
-    have hAT : KType E E.rules U false _ _ := ⟨_, _, hA, hC', hℓ'⟩
-    obtain ⟨_, e₀⟩ := hJB.types hΓ (Inf.valid hE hK hS hL hΓ hC) (KType.sort hℓ₀) hD
-    obtain ⟨_, e₁⟩ := hJB.types hΓ ⟨_, _, hC, hD, hℓ₀⟩
-      ⟨_, _, hpi, RuleSet.DefEq.refl _, Inf.pi_sort_wf hpi⟩ hCpi
-    obtain ⟨_, e₂⟩ := hJB.types hΓ (Inf.valid hE hK hS hL hΓ hA) (KType.sort hℓ') hC'
+    obtain ⟨hD', hℓ₀⟩ := Env.TypeSort.of_false hD
+    obtain ⟨hC'', hℓ'⟩ := Env.TypeSort.of_false hC'
+    have hAT : KType E E.rules U false _ _ := ⟨_, _, hA, hC'⟩
+    obtain ⟨_, e₀⟩ := hJB.types hΓ (Inf.valid hE hK hS hL hΓ hC) (KType.sort hℓ₀) hD'
+    obtain ⟨_, e₁⟩ := hJB.types hΓ ⟨_, _, hC, hD⟩
+      ⟨_, _, hpi, .sort (RuleSet.DefEq.refl _) (Inf.pi_sort_wf hpi)⟩ hCpi
+    obtain ⟨_, e₂⟩ := hJB.types hΓ (Inf.valid hE hK hS hL hΓ hA) (KType.sort hℓ') hC''
     obtain ⟨_, e₃⟩ := hJB.types hΓ hAT (Inf.pi_inv hpi).1 hAA'
     exact .chkLam (ihC hΓ) e₀ hℓ₀ e₁ (ihpi hΓ) (ihA hΓ) e₂ hℓ' e₃ (ihb (.cons hΓ hAT))
-  | chkPair hC hD hℓ₀ hCsig hsig _ _ ihC ihsig iha ihb =>
+  | chkPair hC hD hCsig hsig _ _ ihC ihsig iha ihb =>
     intro hΓ
-    obtain ⟨_, e₀⟩ := hJB.types hΓ (Inf.valid hE hK hS hL hΓ hC) (KType.sort hℓ₀) hD
-    obtain ⟨_, e₁⟩ := hJB.types hΓ ⟨_, _, hC, hD, hℓ₀⟩
-      ⟨_, _, hsig, RuleSet.DefEq.refl _, Inf.sigma_sort_wf hsig⟩ hCsig
+    obtain ⟨hD', hℓ₀⟩ := Env.TypeSort.of_false hD
+    obtain ⟨_, e₀⟩ := hJB.types hΓ (Inf.valid hE hK hS hL hΓ hC) (KType.sort hℓ₀) hD'
+    obtain ⟨_, e₁⟩ := hJB.types hΓ ⟨_, _, hC, hD⟩
+      ⟨_, _, hsig, .sort (RuleSet.DefEq.refl _) (Inf.sigma_sort_wf hsig)⟩ hCsig
     exact .chkPair (ihC hΓ) e₀ hℓ₀ e₁ (ihsig hΓ) (iha hΓ) (ihb hΓ)
-  | chkRefl hC hD hℓ₀ hCid hid ha hxa hay ihC ihid iha =>
+  | chkRefl hC hD hCid hid ha hxa hay ihC ihid iha =>
     intro hΓ
+    obtain ⟨hD', hℓ₀⟩ := Env.TypeSort.of_false hD
     obtain ⟨-, hx, hy, hidT⟩ := Inf.ident_inv hid
-    obtain ⟨_, e₀⟩ := hJB.types hΓ (Inf.valid hE hK hS hL hΓ hC) (KType.sort hℓ₀) hD
-    obtain ⟨_, e₁⟩ := hJB.types hΓ ⟨_, _, hC, hD, hℓ₀⟩ hidT hCid
+    obtain ⟨_, e₀⟩ := hJB.types hΓ (Inf.valid hE hK hS hL hΓ hC) (KType.sort hℓ₀) hD'
+    obtain ⟨_, e₁⟩ := hJB.types hΓ ⟨_, _, hC, hD⟩ hidT hCid
     exact .chkRefl (ihC hΓ) e₀ hℓ₀ e₁ (ihid hΓ) (iha hΓ) (hJB.1 hΓ hx ha hxa) (hJB.1 hΓ ha hy hay)
-  | chkSub hB hD hℓ₀ ha _ ihB iha ihsub =>
+  | chkSub hB hD ha _ ihB iha ihsub =>
     intro hΓ
-    obtain ⟨_, e₀⟩ := hJB.types hΓ (Inf.valid hE hK hS hL hΓ hB) (KType.sort hℓ₀) hD
+    obtain ⟨hD', hℓ₀⟩ := Env.TypeSort.of_false hD
+    obtain ⟨_, e₀⟩ := hJB.types hΓ (Inf.valid hE hK hS hL hΓ hB) (KType.sort hℓ₀) hD'
     exact .chkSub (ihB hΓ) e₀ hℓ₀ (iha hΓ)
-      (ihsub hΓ (Inf.valid hE hK hS hL hΓ ha) ⟨_, _, hB, hD, hℓ₀⟩)
+      (ihsub hΓ (Inf.valid hE hK hS hL hΓ ha) ⟨_, _, hB, hD⟩)
   | subConv h =>
     intro hΓ hAT hBT
     obtain ⟨_, e⟩ := hJB.types hΓ hAT hBT h
@@ -164,11 +182,22 @@ theorem Bidir.toJ (hJB : JoinBridge E U) (hE : E.ClosedTypes) (hK : E.KTyped E.r
   | subPi hk _ _ _ _ _ _ _ _ _ => exact absurd hk Bool.false_ne_true
   | subClassEnt hk _ _ _ => exact absurd hk Bool.false_ne_true
   | subClassSub hk _ _ _ => exact absurd hk Bool.false_ne_true
-  | chkSing hk _ _ _ _ _ _ _ _ _ _ _ => exact absurd hk Bool.false_ne_true
-  | chkJoin hk _ _ _ _ _ _ _ _ _ _ _ _ _ _ => exact absurd hk Bool.false_ne_true
+  | chkSing hk _ _ _ _ _ _ _ _ _ _ => exact absurd hk Bool.false_ne_true
+  | chkJoin hk _ _ _ _ _ _ _ _ _ _ _ _ _ => exact absurd hk Bool.false_ne_true
   | subJoinI hk _ _ _ _ _ _ _ _ _ _ => exact absurd hk Bool.false_ne_true
-  | subJoinL hk _ _ _ _ _ _ _ _ _ _ _ _ _ => exact absurd hk Bool.false_ne_true
-  | subSing hk _ _ _ _ _ _ _ _ _ _ _ => exact absurd hk Bool.false_ne_true
+  | subJoinL hk _ _ _ _ _ _ _ _ _ _ _ _ => exact absurd hk Bool.false_ne_true
+  | subSing hk _ _ _ _ _ _ _ _ _ _ => exact absurd hk Bool.false_ne_true
+  | recEmptyF hk _ => exact absurd hk Bool.false_ne_true
+  | recConsF hk _ _ _ _ _ _ _ _ => exact absurd hk Bool.false_ne_true
+  | infProj hk _ _ _ _ _ _ _ => exact absurd hk Bool.false_ne_true
+  | chkRvalEmpty hk _ _ _ _ _ => exact absurd hk Bool.false_ne_true
+  | chkRvalConsHit hk _ _ _ _ _ _ _ _ _ _ => exact absurd hk Bool.false_ne_true
+  | chkRvalConsExtra hk _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ => exact absurd hk Bool.false_ne_true
+  | subRec hk _ _ _ _ _ _ _ _ _ _ => exact absurd hk Bool.false_ne_true
+  | chkClassMem hk _ _ _ _ _ => exact absurd hk Bool.false_ne_true
+  | subClassSet hk _ _ _ _ _ => exact absurd hk Bool.false_ne_true
+  | subClassVar hk _ _ _ _ _ _ _ => exact absurd hk Bool.false_ne_true
+  | subRef hk _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ => exact absurd hk Bool.false_ne_true
 
 namespace EnvModel
 

@@ -18,8 +18,9 @@ ordinals, so the universes of a chain above the first contain `ω` (`SSet.omega_
 for an environment without axioms a chain of Grothendieck universes suffices
 (`HasType.consistency_of_checked`). The environments include the class systems of knowledge
 graphs (Chapter 5, `SSet.EnvData.kg`), with Rules `Class-Ent` and `Class-Sub` and the rules of
-joins and singletons in K₁ and in the declarative system: for a class system, the theorems are
-`thm:kg-model`.
+joins and singletons in K₁ and in the declarative system, and in K₁ the universe `Class`, the
+refinements of a type by classes, and the record types of TTR with their subtyping in width,
+depth, and order: for a class system, the theorems are `thm:kg-model`.
 -/
 
 @[expose] public section

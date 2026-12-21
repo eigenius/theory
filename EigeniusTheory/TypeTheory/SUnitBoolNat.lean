@@ -119,7 +119,7 @@ theorem succ_ctorTyped {E : Env} (hD : (natDecl.withFamily E).type? "Nat" =
 theorem succ_kctorTyped {E : Env} (hD : (natDecl.withFamily E).type? "Nat" =
     some (0, natDecl.familyType)) :
     natDecl.KCtorTyped (natDecl.withFamily E) ⟨"succ", [.recur [] []], []⟩ :=
-  ⟨.cons .nil ⟨_, _, kinf_nat hD, RuleSet.DefEq.refl _, by decide⟩,
+  ⟨.cons .nil ⟨_, _, kinf_nat hD, .sort (RuleSet.DefEq.refl _) (by decide)⟩,
     ⟨by simp, fun i hi ↦ by simp at hi⟩, rfl, ⟨⟨⟨by simp, fun i hi ↦ by simp at hi⟩, rfl⟩, trivial⟩⟩
 
 end DataDecls
@@ -145,7 +145,7 @@ theorem unitDecl_admissible (E : Env) : unitDecl.Admissible E where
 
 /-- The kernel checks `Unit` over every environment. -/
 theorem unitDecl_kchecked (E : Env) : unitDecl.KChecked E where
-  family := ⟨_, _, .sort (by decide), RuleSet.DefEq.refl _, by decide⟩
+  family := ⟨_, _, .sort (by decide), .sort (RuleSet.DefEq.refl _) (by decide)⟩
   ctors c hc := by
     simp only [unitDecl, List.mem_singleton] at hc
     subst hc
@@ -171,7 +171,7 @@ theorem boolDecl_admissible (E : Env) : boolDecl.Admissible E where
 
 /-- The kernel checks `Bool` over every environment. -/
 theorem boolDecl_kchecked (E : Env) : boolDecl.KChecked E where
-  family := ⟨_, _, .sort (by decide), RuleSet.DefEq.refl _, by decide⟩
+  family := ⟨_, _, .sort (by decide), .sort (RuleSet.DefEq.refl _) (by decide)⟩
   ctors c hc := by
     simp only [boolDecl, List.mem_cons, List.not_mem_nil, or_false] at hc
     rcases hc with rfl | rfl <;> exact kctorTyped_nil rfl rfl rfl rfl
@@ -200,7 +200,7 @@ theorem natDecl_admissible {E : Env} (hE : E.find? "Nat" = none) : natDecl.Admis
 
 /-- The kernel checks `Nat` over every environment that does not declare it. -/
 theorem natDecl_kchecked {E : Env} (hE : E.find? "Nat" = none) : natDecl.KChecked E where
-  family := ⟨_, _, .sort (by decide), RuleSet.DefEq.refl _, by decide⟩
+  family := ⟨_, _, .sort (by decide), .sort (RuleSet.DefEq.refl _) (by decide)⟩
   ctors c hc := by
     simp only [natDecl, List.mem_cons, List.not_mem_nil, or_false] at hc
     rcases hc with rfl | rfl
@@ -210,8 +210,8 @@ theorem natDecl_kchecked {E : Env} (hE : E.find? "Nat" = none) : natDecl.KChecke
     simp only [natDecl, List.mem_cons, List.not_mem_nil, or_false] at hc
     rcases hc with rfl | rfl
     · trivial
-    · exact ⟨⟨_, _, kinf_nat (withFamily_type? hE), RuleSet.DefEq.refl _, Or.inl (le_refl _)⟩,
-        trivial⟩
+    · exact ⟨⟨_, _, kinf_nat (withFamily_type? hE), .sort (RuleSet.DefEq.refl _) trivial,
+        Or.inl (le_refl _)⟩, trivial⟩
   elim _ := Or.inl (le_refl _)
 
 /-! ### The environment -/

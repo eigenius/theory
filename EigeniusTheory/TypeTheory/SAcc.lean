@@ -153,25 +153,28 @@ section Kernel
 
 variable {E : Env}
 
+/-- A universe at a well-formed level is a sort of types. -/
+theorem tsort {ℓ : Level} (hℓ : ℓ.WF 1) : E.TypeSort E.rules 1 true (sort ℓ) ℓ :=
+  .sort (RuleSet.DefEq.refl _) hℓ
+
 /-- A term checks against a type it infers, that type being a type. -/
 theorem chk_self {Γ : Ctx} {a B : Term} {ℓ : Level} (hB : Inf E E.rules 1 true Γ B (sort ℓ))
     (hℓ : ℓ.WF 1) (ha : Inf E E.rules 1 true Γ a B) : Chk E E.rules 1 true Γ a B :=
-  .chkSub hB (RuleSet.DefEq.refl _) hℓ ha (.subConv (RuleSet.DefEq.refl _))
+  .chkSub hB (tsort hℓ) ha (.subConv (RuleSet.DefEq.refl _))
 
 theorem kinf_relT (Γ : Ctx) : Inf E E.rules 1 true (sort (.param 0) :: Γ) relT
     (sort (.imax (.param 0) (.imax (.param 0) (.succ .zero)))) :=
-  .piF (.var .zero) (RuleSet.DefEq.refl _) hu
-    (.piF (.var (.succ .zero)) (RuleSet.DefEq.refl _) hu (.sort trivial) (RuleSet.DefEq.refl _)
-      trivial) (RuleSet.DefEq.refl _) (by decide)
+  .piF (.var .zero) (tsort hu)
+    (.piF (.var (.succ .zero)) (tsort hu) (.sort trivial) (tsort trivial)) (tsort (by decide))
 
 /-- The type of the family infers a universe, in every context. -/
 theorem kinf_family (Γ : Ctx) : Inf E E.rules 1 true Γ accDecl.familyType
     (sort (.imax (.succ (.param 0)) (.imax (.imax (.param 0) (.imax (.param 0) (.succ .zero)))
       (.imax (.param 0) (.succ .zero))))) :=
-  .piF (.sort hu) (RuleSet.DefEq.refl _) (by decide) (.piF (kinf_relT Γ) (RuleSet.DefEq.refl _)
-    (by decide) (.piF (.var (.succ .zero)) (RuleSet.DefEq.refl _) hu (.sort trivial)
-      (RuleSet.DefEq.refl _) trivial) (RuleSet.DefEq.refl _) (by decide))
-    (RuleSet.DefEq.refl _) (by decide)
+  .piF (.sort hu) (tsort (by decide))
+    (.piF (kinf_relT Γ) (tsort (by decide))
+      (.piF (.var (.succ .zero)) (tsort hu) (.sort trivial) (tsort trivial)) (tsort (by decide)))
+    (tsort (by decide))
 
 theorem kinf_ryx :
     Inf E E.rules 1 true [bvar 2, bvar 1, relT, sort (.param 0)] ryx (sort .zero) := by
@@ -180,12 +183,12 @@ theorem kinf_ryx :
   have hpiR : Inf E E.rules 1 true [bvar 2, bvar 1, relT, sort (.param 0)]
       (pi (bvar 3) (pi (bvar 4) (sort .zero)))
       (sort (.imax (.param 0) (.imax (.param 0) (.succ .zero)))) :=
-    .piF hA3 (RuleSet.DefEq.refl _) hu
-      (.piF (.var (.succ (.succ (.succ (.succ .zero))))) (RuleSet.DefEq.refl _) hu (.sort trivial)
-        (RuleSet.DefEq.refl _) trivial) (RuleSet.DefEq.refl _) (by decide)
+    .piF hA3 (tsort hu)
+      (.piF (.var (.succ (.succ (.succ (.succ .zero))))) (tsort hu) (.sort trivial)
+        (tsort trivial)) (tsort (by decide))
   have hpi1 : Inf E E.rules 1 true [bvar 2, bvar 1, relT, sort (.param 0)]
       (pi (bvar 3) (sort .zero)) (sort (.imax (.param 0) (.succ .zero))) :=
-    .piF hA3 (RuleSet.DefEq.refl _) hu (.sort trivial) (RuleSet.DefEq.refl _) trivial
+    .piF hA3 (tsort hu) (.sort trivial) (tsort trivial)
   have hRy : Inf E E.rules 1 true [bvar 2, bvar 1, relT, sort (.param 0)] (app (bvar 2) (bvar 0))
       (pi (bvar 3) (sort .zero)) :=
     .infApp (.var (.succ (.succ .zero))) (RuleSet.DefEq.refl _) hpiR
@@ -201,19 +204,19 @@ theorem kinf_accy (hD : E.type? "Acc" = some (1, accDecl.familyType)) :
   have hpiR : Inf E E.rules 1 true [ryx, bvar 2, bvar 1, relT, sort (.param 0)]
       (pi (bvar 4) (pi (bvar 5) (sort .zero)))
       (sort (.imax (.param 0) (.imax (.param 0) (.succ .zero)))) :=
-    .piF hA4 (RuleSet.DefEq.refl _) hu
-      (.piF (.var (.succ (.succ (.succ (.succ (.succ .zero)))))) (RuleSet.DefEq.refl _) hu
-        (.sort trivial) (RuleSet.DefEq.refl _) trivial) (RuleSet.DefEq.refl _) (by decide)
+    .piF hA4 (tsort hu)
+      (.piF (.var (.succ (.succ (.succ (.succ (.succ .zero)))))) (tsort hu)
+        (.sort trivial) (tsort trivial)) (tsort (by decide))
   have hpi1 : Inf E E.rules 1 true [ryx, bvar 2, bvar 1, relT, sort (.param 0)]
       (pi (pi (bvar 4) (pi (bvar 5) (sort .zero))) (pi (bvar 5) (sort .zero)))
       (sort (.imax (.imax (.param 0) (.imax (.param 0) (.succ .zero)))
         (.imax (.param 0) (.succ .zero)))) :=
-    .piF hpiR (RuleSet.DefEq.refl _) (by decide)
-      (.piF (.var (.succ (.succ (.succ (.succ (.succ .zero)))))) (RuleSet.DefEq.refl _) hu
-        (.sort trivial) (RuleSet.DefEq.refl _) trivial) (RuleSet.DefEq.refl _) (by decide)
+    .piF hpiR (tsort (by decide))
+      (.piF (.var (.succ (.succ (.succ (.succ (.succ .zero)))))) (tsort hu)
+        (.sort trivial) (tsort trivial)) (tsort (by decide))
   have hpi2 : Inf E E.rules 1 true [ryx, bvar 2, bvar 1, relT, sort (.param 0)]
       (pi (bvar 4) (sort .zero)) (sort (.imax (.param 0) (.succ .zero))) :=
-    .piF hA4 (RuleSet.DefEq.refl _) hu (.sort trivial) (RuleSet.DefEq.refl _) trivial
+    .piF hA4 (tsort hu) (.sort trivial) (tsort trivial)
   have h1 := Bidir.infApp hc (RuleSet.DefEq.refl _) (kinf_family _)
     (chk_self (.sort hu) (by decide) hA4)
   have h2 := Bidir.infApp (A := pi (bvar 4) (pi (bvar 5) (sort .zero)))
@@ -224,9 +227,9 @@ theorem kinf_accy (hD : E.type? "Acc" = some (1, accDecl.familyType)) :
 theorem kinf_hT (hD : E.type? "Acc" = some (1, accDecl.familyType)) :
     Inf E E.rules 1 true [bvar 1, relT, sort (.param 0)] hT
       (sort (.imax (.param 0) (.imax .zero .zero))) :=
-  .piF (.var (.succ (.succ .zero))) (RuleSet.DefEq.refl _) hu
-    (.piF kinf_ryx (RuleSet.DefEq.refl _) trivial (kinf_accy hD) (RuleSet.DefEq.refl _) trivial)
-    (RuleSet.DefEq.refl _) (by decide)
+  .piF (.var (.succ (.succ .zero))) (tsort hu)
+    (.piF kinf_ryx (tsort trivial) (kinf_accy hD) (tsort trivial))
+    (tsort (by decide))
 
 end Kernel
 
@@ -274,13 +277,13 @@ theorem accDecl_kchecked : accDecl.KChecked [] := by
   have hD := withFamily_type?
   have hx : KType (accDecl.withFamily []) (accDecl.withFamily []).rules 1 true
       [relT, sort (.param 0)] (bvar 1) :=
-    ⟨_, _, .var (.succ .zero), RuleSet.DefEq.refl _, hu⟩
+    ⟨_, _, .var (.succ .zero), .sort (RuleSet.DefEq.refl _) hu⟩
   have hctx : KWfCtx (accDecl.withFamily []) (accDecl.withFamily []).rules 1 true
       [hT, bvar 1, relT, sort (.param 0)] :=
-    .cons (.cons (.cons (.cons .nil ⟨_, _, .sort hu, RuleSet.DefEq.refl _, by decide⟩)
-      ⟨_, _, kinf_relT [], RuleSet.DefEq.refl _, by decide⟩) hx)
-      ⟨_, _, kinf_hT hD, RuleSet.DefEq.refl _, by decide⟩
-  refine ⟨⟨_, _, kinf_family [], RuleSet.DefEq.refl _, by decide⟩, ?_, ?_,
+    .cons (.cons (.cons (.cons .nil ⟨_, _, .sort hu, .sort (RuleSet.DefEq.refl _) (by decide)⟩)
+      ⟨_, _, kinf_relT [], .sort (RuleSet.DefEq.refl _) (by decide)⟩) hx)
+      ⟨_, _, kinf_hT hD, .sort (RuleSet.DefEq.refl _) (by decide)⟩
+  refine ⟨⟨_, _, kinf_family [], .sort (RuleSet.DefEq.refl _) (by decide)⟩, ?_, ?_,
     fun _ ↦ Or.inr ⟨by simp [accDecl], fun c hc p hp ↦ ?_⟩⟩
   · intro c hc
     simp only [accDecl, List.mem_singleton] at hc
@@ -296,8 +299,9 @@ theorem accDecl_kchecked : accDecl.KChecked [] := by
   · intro c hc
     simp only [accDecl, List.mem_singleton] at hc
     subst hc
-    exact ⟨⟨_, _, kinf_hT hD, RuleSet.DefEq.refl _, Or.inr (Setoid.refl _)⟩,
-      ⟨_, _, .var (.succ .zero), RuleSet.DefEq.refl _, Or.inr (Setoid.refl _)⟩, trivial⟩
+    exact ⟨⟨_, _, kinf_hT hD, .sort (RuleSet.DefEq.refl _) (by decide), Or.inr (Setoid.refl _)⟩,
+      ⟨_, _, .var (.succ .zero), .sort (RuleSet.DefEq.refl _) hu, Or.inr (Setoid.refl _)⟩,
+      trivial⟩
   · simp only [accDecl, List.mem_singleton] at hc
     subst hc
     match p, hp with
